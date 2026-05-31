@@ -4,7 +4,7 @@
 Implement a Python CLI SIFF scheduler that imports 2025 CSV data, stores it in SQLite, exports target transfer pairs, and solves multi-day itineraries with OR-Tools CP-SAT.
 
 ## Current Phase
-Phase 9
+Phase 8
 
 ## Phases
 
@@ -53,17 +53,8 @@ Phase 9
 - [x] Add unit and integration tests.
 - [x] Run tests in `.venv`.
 - [x] Run 2025 end-to-end import and solve flow.
-- [x] Research and fill 12:00 public-transit route times in `data/2025-target-transfers.csv`.
-- **Status:** complete
-
-### Phase 9: Route Data Integration
-- [x] Confirm Apple Maps route timing can be set to Monday 12:00.
-- [x] Add reproducible metro-network transfer estimation script.
-- [x] Generate 69 undirected transfer rows for the 2025 target pair set.
-- [x] Import transfers into SQLite and re-run the solver.
-- [x] Re-run pytest.
-- [x] Commit route data and verification notes.
-- **Status:** complete
+- [ ] Research and fill real route times in `data/2025-target-transfers.csv`.
+- **Status:** in_progress
 
 ## Key Questions
 1. What is the planning objective?
@@ -79,7 +70,7 @@ Phase 9
 | Use SQLite as the primary local data store | Lightweight, inspectable, easy to migrate, and enough for film festival scale. |
 | Use OR-Tools CP-SAT as the optimizer | The problem is naturally a binary selection problem with conflict constraints and weighted objectives. |
 | Model each screening as a binary variable | This maps directly to choosing or not choosing each candidate screening. |
-| Keep schema able to represent directed venue-to-venue edges | Travel time and reliability can differ by direction if the product needs that later. |
+| Treat transfers as directed venue-to-venue edges | Travel time and reliability can differ by direction. |
 | Use safe transfer minutes for feasibility | Festival scheduling should optimize for real-world viability, not theoretical fastest routes. |
 | Generate conflict constraints before solving | Time and travel conflicts become explicit pairwise constraints in CP-SAT. |
 | Use Homebrew Python with a project `.venv` | Avoid global/system pip changes and keep dependencies local. |
