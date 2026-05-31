@@ -15,6 +15,14 @@
 - The important domain objects are films, venues, screenings, transfers, planning runs, wishlist items, generated itineraries, and itinerary screenings.
 - The central feasibility check is:
   `previous.ends_at + previous_venue.exit_buffer_min + transfer.safe_min + next_venue.entry_buffer_min <= next.starts_at`.
+- Current v1 implementation choices from user:
+  - Use Homebrew Python and a project virtual environment.
+  - Use `2025/2025schedule.csv` as the canonical schedule source because xlsx content is already in the CSV.
+  - Use undirected venue transfer times.
+  - Prefer metro; use taxi only when metro is unavailable or clearly unsuitable.
+  - Use web search or Computer Use to research route times and sediment them into CSV.
+  - Respect target file selected dates only.
+- After the target file fix, all 14 target films match schedule titles under normalization; selected dates yield 46 target candidate screenings across 23 venues.
 
 ## Technical Decisions
 | Decision | Rationale |
@@ -25,6 +33,9 @@
 | Default to `safe_min` for solver feasibility | The generated schedule should survive real SIFF conditions such as queues, crowds, and late exits. |
 | Preserve `typical_min` for display and risk explanation | Users benefit from seeing both realistic planning time and normal-case travel time. |
 | Return Top K itineraries | A single mathematical optimum is less useful than a small set of explainable alternatives. |
+| Use undirected transfers for v1 | User explicitly wants venue A-B and B-A to share the same time. |
+| Make CSV the canonical schedule source | The xlsx content has already been converted into the CSV. |
+| Use Homebrew Python `.venv` | Keeps dependencies isolated and avoids system package management issues. |
 
 ## Issues Encountered
 | Issue | Resolution |

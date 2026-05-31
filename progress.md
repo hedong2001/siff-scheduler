@@ -60,6 +60,8 @@
 |------|-------|----------|--------|--------|
 | File creation check | List expected planning and design files | All files exist | All expected files exist | Pass |
 | Placeholder scan | Search for TBD/TODO/placeholders | No unresolved placeholders | No unresolved placeholders in active planning/design text | Pass |
+| Unit/integration tests | `.venv/bin/python -m pytest` | All tests pass | 6 passed in 0.61s | Pass |
+| 2025 CLI smoke test | Import venues/screenings, create plan, export pairs, solve | Commands complete | 69 transfer pairs exported; 5 conservative itineraries generated | Pass |
 
 ## Error Log
 | Timestamp | Error | Attempt | Resolution |
@@ -74,3 +76,46 @@
 | What's the goal? | Create a durable design document for the SIFF scheduler using SQLite and OR-Tools CP-SAT. |
 | What have I learned? | The user wants fixed-date multi-day planning to maximize coverage of a fixed film wishlist. |
 | What have I done? | Created planning files, the design document, initialized git, and made the initial docs commit. |
+
+## Session: 2026-06-01
+
+### Phase 6: CLI & Data Layer
+- **Status:** complete
+- **Started:** 2026-06-01
+- Actions taken:
+  - Switched from planning to execution.
+  - Re-read planning files and confirmed git worktree is clean.
+  - Updated plan for v1 CLI implementation.
+  - Created `.venv` with Homebrew Python.
+  - Installed OR-Tools and pytest into `.venv`.
+  - Added Python package, CLI, SQLite schema, importers, transfer utilities, solver, and tests.
+- Files created/modified:
+  - `/Users/hedong/工具/siff-scheduler/task_plan.md`
+  - `/Users/hedong/工具/siff-scheduler/findings.md`
+  - `/Users/hedong/工具/siff-scheduler/progress.md`
+  - `/Users/hedong/工具/siff-scheduler/.gitignore`
+  - `/Users/hedong/工具/siff-scheduler/requirements.txt`
+  - `/Users/hedong/工具/siff-scheduler/siff_scheduler/`
+  - `/Users/hedong/工具/siff-scheduler/tests/`
+
+### Phase 7: Solver & Output
+- **Status:** complete
+- Actions taken:
+  - Implemented CP-SAT itinerary generation.
+  - Implemented transfer pair export.
+  - Implemented markdown itinerary display.
+  - Ran 2025 import/create-plan/export-pairs/solve flow.
+  - Generated `/Users/hedong/工具/siff-scheduler/data/2025-target-transfer-pairs.csv` with 69 undirected venue pairs needing route research.
+- Files created/modified:
+  - `/Users/hedong/工具/siff-scheduler/data/2025-target-transfer-pairs.csv`
+
+### Phase 8: Tests & Verification
+- **Status:** in_progress
+- Actions taken:
+  - Ran pytest successfully once.
+  - Ran CLI end-to-end with no cross-venue transfers imported; solver generated 5 conservative itineraries.
+  - Re-ran pytest after cleanup; all tests passed in 0.61s.
+  - Added README with setup and smoke-flow commands.
+- Files created/modified:
+  - Runtime SQLite database at `/Users/hedong/工具/siff-scheduler/data/siff.sqlite` ignored by git.
+  - `/Users/hedong/工具/siff-scheduler/README.md`
