@@ -19,10 +19,16 @@ Python CLI for building SIFF-style multi-day film itineraries from schedule CSV 
 .venv/bin/python -m siff_scheduler export-transfer-pairs --plan 2025-target --gap-min 90 --out data/2025-target-transfer-pairs.csv --db data/siff.sqlite
 ```
 
-Fill a transfer CSV with:
+Generate or fill a transfer CSV with:
 
 ```text
 venue_a,venue_b,mode,typical_min,safe_min,reliability,route_summary,source,notes,last_verified_at
+```
+
+For the 2025 target set, a reproducible 12:00 metro-first estimate is included:
+
+```bash
+.venv/bin/python scripts/generate_estimated_transfers.py
 ```
 
 Then import and solve:
@@ -40,4 +46,3 @@ Without imported cross-venue transfers, the solver intentionally stays conservat
 ```bash
 .venv/bin/python -m pytest
 ```
-

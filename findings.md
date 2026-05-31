@@ -23,25 +23,30 @@
   - Use web search or Computer Use to research route times and sediment them into CSV.
   - Respect target file selected dates only.
 - After the target file fix, all 14 target films match schedule titles under normalization; selected dates yield 46 target candidate screenings across 23 venues.
+- Transport sedimentation now uses a 12:00 public-transit baseline rather than the current time or per-screening departure time.
+- Apple Maps was used to validate the 12:00 workflow and spot-check `CMG融媒影城 -> 曹杨影城`: Apple Maps showed 48 minutes at Monday 12:00; the reproducible metro-network estimate gives 50 minutes.
 
 ## Technical Decisions
 | Decision | Rationale |
 |----------|-----------|
 | Store canonical data in SQLite | Supports relational joins, migrations, local editing, and later API use without adding server complexity. |
 | Use OR-Tools CP-SAT | Handles binary selection, pairwise conflicts, must-watch constraints, per-day limits, locked tickets, and weighted objectives cleanly. |
-| Keep transport data directed | Venue A to B can differ from B to A because of station exits, road direction, transfer friction, and taxi availability. |
+| Keep the transfer table capable of directed data | The schema can support direction-specific rows later if needed. |
 | Default to `safe_min` for solver feasibility | The generated schedule should survive real SIFF conditions such as queues, crowds, and late exits. |
 | Preserve `typical_min` for display and risk explanation | Users benefit from seeing both realistic planning time and normal-case travel time. |
 | Return Top K itineraries | A single mathematical optimum is less useful than a small set of explainable alternatives. |
 | Use undirected transfers for v1 | User explicitly wants venue A-B and B-A to share the same time. |
 | Make CSV the canonical schedule source | The xlsx content has already been converted into the CSV. |
 | Use Homebrew Python `.venv` | Keeps dependencies isolated and avoids system package management issues. |
+| Use a reproducible metro-network estimate for v1 route data | The Apple Maps UI can be used for spot checks, but scripted accessibility extraction is blocked; a station graph makes the 69-row CSV auditable and repeatable. |
 
 ## Issues Encountered
 | Issue | Resolution |
 |-------|------------|
 | No existing codebase or schema is available | Wrote a greenfield architecture and design document. |
 | Existing source data files were discovered after git initialization | Leave them untracked unless the user explicitly wants them included in the repository history. |
+| Apple Maps time setting should not use "now" | User clarified to use a neutral 12:00 baseline; route data is generated on that basis. |
+| Apple Maps accessibility extraction was unavailable to shell automation | Used Computer Use for UI confirmation and a reproducible station graph for batch CSV generation. |
 
 ## Resources
 - Design document: `/Users/hedong/工具/siff-scheduler/docs/superpowers/specs/2026-05-31-siff-scheduler-design.md`
@@ -55,4 +60,5 @@
   - `/Users/hedong/工具/siff-scheduler/theatre-list.md`
 
 ## Visual/Browser Findings
-- No browser or image inspection was used for this task.
+- Computer Use confirmed Apple Maps can open public transit routes and that the route timing control can be set to Monday 12:00.
+- Web search was used for current Apple Maps URL behavior references; final transport CSV does not call a routing API.
