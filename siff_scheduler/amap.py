@@ -16,6 +16,7 @@ AMAP_PLACE_TEXT_URL = "https://restapi.amap.com/v3/place/text"
 AMAP_TRANSIT_URL = "https://restapi.amap.com/v3/direction/transit/integrated"
 AMAP_WALKING_URL = "https://restapi.amap.com/v3/direction/walking"
 AMAP_DRIVING_URL = "https://restapi.amap.com/v3/direction/driving"
+AMAP_BICYCLING_URL = "https://restapi.amap.com/v4/direction/bicycling"
 
 
 VENUE_GEOCODE_HINTS = {
@@ -62,7 +63,6 @@ class VenueLocation:
 class TransitRoute:
     mode: str
     typical_min: int
-    safe_min: int
     reliability: str
     route_summary: str
     source: str
@@ -79,10 +79,10 @@ class AmapClient:
         for attempt in range(6):
             with urllib.request.urlopen(f"{url}?{query}", timeout=self.timeout) as response:
                 data = json.load(response)
-            if data.get("status") == "1":
+            if data.get("status") == "1" or str(data.get("errcode")) == "0":
                 return data
-            info = data.get("info") or "unknown error"
-            infocode = data.get("infocode") or "unknown code"
+            info = data.get("info") or data.get("errmsg") or "unknown error"
+            infocode = data.get("infocode") or data.get("errcode") or "unknown code"
             if infocode == "10021" and attempt < 5:
                 time.sleep(0.8 * (attempt + 1))
                 continue
@@ -191,7 +191,6 @@ class AmapClient:
         self,
         origin: VenueLocation,
         destination: VenueLocation,
-        safe_buffer_min: int = 10,
         route_date: str | None = None,
         route_time: str | None = None,
     ) -> TransitRoute:
@@ -213,7 +212,7 @@ class AmapClient:
         )
         transits = data.get("route", {}).get("transits") or []
         if not transits:
-            return self.walking_route(origin, destination, safe_buffer_min=safe_buffer_min)
+            return self.walking_route(origin, destination)
         route = min(transits, key=lambda item: int(item.get("duration") or 10**9))
         typical_min = math.ceil(int(route["duration"]) / 60)
         lines = _extract_lines(route)
@@ -221,7 +220,6 @@ class AmapClient:
         transfers_count = max(0, len(lines) - 1)
         mode = _route_mode(lines)
         reliability = _reliability(mode, walking_m, transfers_count)
-        safe_min = typical_min + safe_buffer_min + (5 if walking_m >= 1500 else 0)
         line_text = " -> ".join(lines) if lines else "步行"
         summary = (
             f"{line_text}; 步行{walking_m}m; 换乘{transfers_count}次; "
@@ -230,7 +228,6 @@ class AmapClient:
         return TransitRoute(
             mode=mode,
             typical_min=typical_min,
-            safe_min=safe_min,
             reliability=reliability,
             route_summary=summary,
             source=_source_label("transit", route_date, route_time),
@@ -240,7 +237,6 @@ class AmapClient:
         self,
         origin: VenueLocation,
         destination: VenueLocation,
-        safe_buffer_min: int = 10,
     ) -> TransitRoute:
         data = self._get_json(
             AMAP_WALKING_URL,
@@ -255,12 +251,10 @@ class AmapClient:
         path = min(paths, key=lambda item: int(item.get("duration") or 10**9))
         typical_min = math.ceil(int(path["duration"]) / 60)
         distance_m = _int_value(path.get("distance"))
-        safe_min = typical_min + min(safe_buffer_min, 8)
         reliability = "high" if distance_m <= 1200 else "medium"
         return TransitRoute(
             mode="walk",
             typical_min=typical_min,
-            safe_min=safe_min,
             reliability=reliability,
             route_summary=f"步行; 距离{distance_m}m; 约{typical_min}min",
             source="amap:webservice:walking",
@@ -270,7 +264,6 @@ class AmapClient:
         self,
         origin: VenueLocation,
         destination: VenueLocation,
-        safe_buffer_min: int = 8,
         route_date: str | None = None,
         route_time: str | None = None,
     ) -> TransitRoute:
@@ -289,15 +282,40 @@ class AmapClient:
         path = min(paths, key=lambda item: int(item.get("duration") or 10**9))
         typical_min = math.ceil(int(path["duration"]) / 60)
         distance_m = _int_value(path.get("distance"))
-        safe_min = typical_min + safe_buffer_min
         reliability = "medium" if typical_min <= 35 else "low"
         return TransitRoute(
             mode="taxi",
             typical_min=typical_min,
-            safe_min=safe_min,
             reliability=reliability,
             route_summary=f"打车/驾车; 距离{distance_m}m; 约{typical_min}min",
             source=_source_label("driving", route_date, route_time),
+        )
+
+    def bicycling_route(
+        self,
+        origin: VenueLocation,
+        destination: VenueLocation,
+    ) -> TransitRoute:
+        data = self._get_json(
+            AMAP_BICYCLING_URL,
+            {
+                "origin": origin.location,
+                "destination": destination.location,
+            },
+        )
+        paths = data.get("data", {}).get("paths") or data.get("route", {}).get("paths") or []
+        if not paths:
+            raise AmapError(f"No bicycling route found: {origin.name} -> {destination.name}")
+        path = min(paths, key=lambda item: int(item.get("duration") or 10**9))
+        typical_min = math.ceil(int(path["duration"]) / 60)
+        distance_m = _int_value(path.get("distance"))
+        reliability = "high" if distance_m <= 3500 else "medium" if distance_m <= 7000 else "low"
+        return TransitRoute(
+            mode="bike",
+            typical_min=typical_min,
+            reliability=reliability,
+            route_summary=f"骑行; 距离{distance_m}m; 约{typical_min}min",
+            source="amap:webservice:bicycling",
         )
 
 
@@ -307,10 +325,10 @@ def fill_transfer_csv(
     out_path: Path,
     amap_key: str,
     city: str = "上海",
-    safe_buffer_min: int = 10,
     route_date: str | None = None,
     route_time: str | None = None,
     include_driving: bool = False,
+    include_bicycling: bool = False,
     overwrite: bool = False,
 ) -> dict[str, int]:
     client = AmapClient(amap_key, city=city)
@@ -319,13 +337,14 @@ def fill_transfer_csv(
 
     with in_path.open("r", encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
-        fieldnames = reader.fieldnames or []
+        fieldnames = [name for name in reader.fieldnames or [] if name != "safe_min"]
         rows = list(reader)
 
     output_rows: list[dict[str, str]] = []
     for row in rows:
         stats["rows"] += 1
-        if row.get("typical_min") and row.get("safe_min") and not overwrite:
+        row.pop("safe_min", None)
+        if row.get("typical_min") and not overwrite:
             output_rows.append(row)
             stats["skipped"] += 1
             continue
@@ -337,7 +356,6 @@ def fill_transfer_csv(
         route = client.transit_route(
             origin,
             destination,
-            safe_buffer_min=safe_buffer_min,
             route_date=route_date,
             route_time=route_time,
         )
@@ -345,7 +363,6 @@ def fill_transfer_csv(
             {
                 "mode": route.mode,
                 "typical_min": str(route.typical_min),
-                "safe_min": str(route.safe_min),
                 "reliability": route.reliability,
                 "route_summary": route.route_summary,
                 "source": route.source,
@@ -366,7 +383,6 @@ def fill_transfer_csv(
                 {
                     "mode": driving.mode,
                     "typical_min": str(driving.typical_min),
-                    "safe_min": str(driving.safe_min),
                     "reliability": driving.reliability,
                     "route_summary": driving.route_summary,
                     "source": driving.source,
@@ -374,6 +390,21 @@ def fill_transfer_csv(
                 }
             )
             output_rows.append(driving_row)
+            stats["filled"] += 1
+        if include_bicycling:
+            bicycling = client.bicycling_route(origin, destination)
+            bicycling_row = dict(row)
+            bicycling_row.update(
+                {
+                    "mode": bicycling.mode,
+                    "typical_min": str(bicycling.typical_min),
+                    "reliability": bicycling.reliability,
+                    "route_summary": bicycling.route_summary,
+                    "source": bicycling.source,
+                    "last_verified_at": _today_iso(),
+                }
+            )
+            output_rows.append(bicycling_row)
             stats["filled"] += 1
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
