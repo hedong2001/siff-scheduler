@@ -51,8 +51,18 @@ def choose_transfer(
     options = get_transfer_options(conn, from_venue_id, to_venue_id)
     if allowed_modes is not None:
         options = [option for option in options if option["mode"] == "same_venue" or option["mode"] in allowed_modes]
-    if not prefer_mode_priority:
-        options = sorted(options, key=lambda option: (option["typical_min"], MODE_PRIORITY.get(option["mode"], 9)))
+    if prefer_mode_priority:
+        # Walk <= 15 min: unconditionally preferred.
+        for option in options:
+            if option["mode"] == "walk" and option["typical_min"] <= 15:
+                if max_min is None or option["typical_min"] <= max_min:
+                    return option
+
+    options = sorted(
+        options,
+        key=lambda option: (option["typical_min"], MODE_PRIORITY.get(option["mode"], 9)),
+    )
+
     for option in options:
         if max_min is None or option["typical_min"] <= max_min:
             return option

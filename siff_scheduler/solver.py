@@ -81,7 +81,7 @@ def _transition(
         first["venue_id"],
         second["venue_id"],
         max_transfer_min,
-        prefer_mode_priority=False,
+        prefer_mode_priority=True,
         allowed_modes=allowed_modes,
     )
     if not option:

@@ -273,6 +273,8 @@ def transport_modes_for_request(conn, strategies: list[str]) -> set[str] | None:
     available_modes = {row["mode"] for row in transfer_modes(conn)}
     if not available_modes:
         return None
+    if not strategies:
+        strategies = ["public"]
     allowed_modes: set[str] = set()
     if "public" in strategies:
         allowed_modes |= available_modes & {"metro", "mixed", "walk"}
