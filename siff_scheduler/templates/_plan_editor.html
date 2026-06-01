@@ -1,0 +1,90 @@
+{% if errors %}
+  <div class="error-box">
+    {% for error in errors %}
+      <p>{{ error }}</p>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="form-grid">
+  <label>
+    <span>Plan name</span>
+    <input name="name" value="{{ form.name if form else plan.name if plan else '' }}" required>
+  </label>
+  <label>
+    <span>Max movies per day</span>
+    <input type="number" name="max_movies_per_day" min="1" max="8" value="{{ form.max_movies_per_day if form else plan.max_movies_per_day if plan else 4 }}">
+  </label>
+</div>
+
+<fieldset class="date-picker">
+  <legend>Dates</legend>
+  {% if available_dates %}
+    {% set selected = form.selected_dates if form else dates %}
+    {% for item in available_dates %}
+      <label class="date-pill">
+        <input type="checkbox" name="selected_dates" value="{{ item.date }}" {% if item.date in selected %}checked{% endif %}>
+        <span>{{ item.date[5:] }}</span>
+        <small>{{ item.screening_count }}</small>
+      </label>
+    {% endfor %}
+  {% else %}
+    <p class="muted">No imported screenings found.</p>
+  {% endif %}
+</fieldset>
+
+<section class="editor-section">
+  <div class="section-title">
+    <h2>Wishlist</h2>
+    <button class="button secondary" type="button" data-add-row>＋ Add row</button>
+  </div>
+  <datalist id="film-options">
+    {% for film in film_options %}
+      <option value="{{ film.title }}">{{ film.original_title or '' }}</option>
+    {% endfor %}
+  </datalist>
+  <div class="wishlist-table" data-wishlist>
+    <div class="wishlist-head">
+      <span>Film</span>
+      <span>Priority</span>
+      <span>Status</span>
+      <span></span>
+    </div>
+    {% set rows = form.wishlist if form and form.wishlist else wishlist %}
+    {% for row in rows %}
+      <div class="wishlist-row">
+        <input name="film_title" list="film-options" value="{{ row.film_title }}" placeholder="Film title">
+        <select name="priority">
+          {% for value in [5, 4, 3, 2, 1] %}
+            <option value="{{ value }}" {% if row.priority == value %}selected{% endif %}>{{ value }}</option>
+          {% endfor %}
+        </select>
+        <div class="row-status">
+          {% if row.film_id %}
+            <span class="tag ok">matched</span>
+            {% if row.selected_screening_count is defined and row.selected_screening_count == 0 %}
+              <span class="tag warn">no selected-date screening</span>
+            {% endif %}
+          {% else %}
+            <span class="tag warn">unmatched</span>
+          {% endif %}
+        </div>
+        <button class="icon-button" type="button" data-remove-row aria-label="Remove row">×</button>
+      </div>
+    {% endfor %}
+  </div>
+  <template id="wishlist-row-template">
+    <div class="wishlist-row">
+      <input name="film_title" list="film-options" value="" placeholder="Film title">
+      <select name="priority">
+        <option value="5">5</option>
+        <option value="4">4</option>
+        <option value="3" selected>3</option>
+        <option value="2">2</option>
+        <option value="1">1</option>
+      </select>
+      <div class="row-status"><span class="tag neutral">new</span></div>
+      <button class="icon-button" type="button" data-remove-row aria-label="Remove row">×</button>
+    </div>
+  </template>
+</section>

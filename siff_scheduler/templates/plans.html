@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Plans · SIFF Scheduler{% endblock %}
+
+{% block content %}
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">SQLite · read/write planning data</p>
+      <h1>观影计划</h1>
+    </div>
+    <a class="button primary" href="{{ url_for('new_plan') }}">＋ New plan</a>
+  </section>
+
+  <section class="metrics">
+    <div><strong>{{ counts.films }}</strong><span>films</span></div>
+    <div><strong>{{ counts.screenings }}</strong><span>screenings</span></div>
+    <div><strong>{{ counts.venues }}</strong><span>venues</span></div>
+    <div><strong>{{ counts.transfers }}</strong><span>transfers</span></div>
+    <div><strong>{{ counts.itineraries }}</strong><span>itineraries</span></div>
+  </section>
+
+  {% if plans %}
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Plan</th>
+            <th>Dates</th>
+            <th>Wishlist</th>
+            <th>Best</th>
+            <th>Max/day</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for plan in plans %}
+            <tr>
+              <td>
+                <strong>{{ plan.name }}</strong>
+                {% if plan.unmatched_count %}
+                  <span class="tag warn">{{ plan.unmatched_count }} unmatched</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="date-line">
+                  {% for date in plan.dates %}
+                    <span>{{ date[5:] }}</span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td>{{ plan.wishlist_count }}</td>
+              <td>
+                {% if plan.itinerary_count %}
+                  {{ plan.best_covered_count }} covered · {{ plan.best_priority_score }} pts
+                {% else %}
+                  <span class="muted">not solved</span>
+                {% endif %}
+              </td>
+              <td>{{ plan.max_movies_per_day }}</td>
+              <td><a class="button ghost" href="{{ url_for('plan_detail', plan_id=plan.id) }}">Open</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% else %}
+    <section class="empty">
+      <h2>No plans yet</h2>
+      <p>先导入影院和排片，再创建一个本地观影计划。</p>
+      <a class="button primary" href="{{ url_for('new_plan') }}">Create plan</a>
+    </section>
+  {% endif %}
+{% endblock %}

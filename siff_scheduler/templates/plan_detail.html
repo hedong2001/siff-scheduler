@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block title %}{{ plan.name }} · SIFF Scheduler{% endblock %}
+
+{% block content %}
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Planning run #{{ plan.id }}</p>
+      <h1>{{ plan.name }}</h1>
+    </div>
+    <a class="button ghost" href="{{ url_for('plans') }}">Back</a>
+  </section>
+
+  <section class="split">
+    <form class="panel" method="post" action="{{ url_for('update_plan_route', plan_id=plan.id) }}">
+      {% include "_plan_editor.html" %}
+      <div class="actions">
+        <button class="button primary" type="submit">Save changes</button>
+      </div>
+    </form>
+
+    <aside class="side-panel">
+      <h2>Solve</h2>
+      <form method="post" action="{{ url_for('solve_plan_route', plan_id=plan.id) }}">
+        <label>
+          <span>Min remaining</span>
+          <input type="number" name="min_buffer_min" value="10">
+        </label>
+        <label>
+          <span>Top K</span>
+          <input type="number" name="top_k" min="1" max="10" value="5">
+        </label>
+        <fieldset class="mode-picker">
+          <legend>Transport</legend>
+          <label class="mode-pill">
+            <input type="checkbox" name="transport_strategy" value="public" checked>
+            <span>Public + walk</span>
+          </label>
+          <label class="mode-pill">
+            <input type="checkbox" name="transport_strategy" value="bike" checked>
+            <span>Bike</span>
+          </label>
+          <label class="mode-pill">
+            <input type="checkbox" name="transport_strategy" value="driving" checked>
+            <span>Driving</span>
+          </label>
+        </fieldset>
+        <button class="button primary full" type="submit">Run solver</button>
+      </form>
+      <div class="mini-metrics">
+        <div><strong>{{ counts.films }}</strong><span>films</span></div>
+        <div><strong>{{ counts.screenings }}</strong><span>screenings</span></div>
+        <div><strong>{{ counts.transfers }}</strong><span>transfers</span></div>
+      </div>
+      <form
+        class="danger-zone"
+        method="post"
+        action="{{ url_for('delete_plan_route', plan_id=plan.id) }}"
+        data-confirm-delete="{{ plan.name }}"
+      >
+        <h2>Delete plan</h2>
+        <label>
+          <span>Type plan name</span>
+          <input name="confirm_name" autocomplete="off" placeholder="{{ plan.name }}">
+        </label>
+        <button class="button danger full" type="submit">Delete plan</button>
+      </form>
+    </aside>
+  </section>
+
+  <section class="readout">
+    <div class="section-title">
+      <h2>Itineraries</h2>
+      <span class="muted">{{ itineraries|length }} generated</span>
+    </div>
+    {% if itineraries %}
+      <div class="itinerary-grid">
+        {% for item in itineraries %}
+          <article class="itinerary">
+            <header>
+              <strong>#{{ item.rank }}</strong>
+              <span class="tag {{ item.risk_level }}">{{ item.risk_level }}</span>
+            </header>
+            <div class="scoreline">
+              <span>{{ item.covered_count }} covered</span>
+              <span>{{ item.priority_score }} pts</span>
+            </div>
+            {% for day in item.summary["days"] %}
+              <h3>{{ day.date }}</h3>
+              <ol>
+                {% for screening in day.screenings %}
+                  <li>
+                    <span>{{ screening.starts_at[11:16] }}-{{ screening.ends_at[11:16] }}</span>
+                    <strong>{{ screening.film }}</strong>
+                    <small>{{ screening.venue }}</small>
+                    {% if screening.incoming.transfer %}
+                      <em>
+                        {{ screening.incoming.transfer.mode }}
+                        {{ screening.incoming.time_min or screening.incoming.transfer.typical_min }} min
+                        · remaining
+                        {{ screening.incoming.clock_remaining_min if screening.incoming.clock_remaining_min is not none else screening.incoming.slack_min }}
+                        min
+                      </em>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ol>
+            {% endfor %}
+            {% if item.summary["uncovered"] %}
+              <details>
+                <summary>Uncovered {{ item.summary["uncovered"]|length }}</summary>
+                <ul>
+                  {% for missing in item.summary["uncovered"] %}
+                    <li>{{ missing.title }} · {{ missing.reason }}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty inline">
+        <h2>No itineraries</h2>
+        <p>保存计划后运行求解器。</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="readout">
+    <div class="section-title">
+      <h2>Selected-date screenings</h2>
+      <span class="muted">{{ screenings|length }} candidates</span>
+    </div>
+    {% if screenings %}
+      <div class="table-wrap compact">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Film</th>
+              <th>Venue</th>
+              <th>Hall</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in screenings %}
+              <tr>
+                <td>{{ item.screening_date }}</td>
+                <td>{{ item.starts_at[11:16] }}-{{ item.ends_at[11:16] }}</td>
+                <td>{{ item.film_title }}</td>
+                <td>{{ item.venue_name }}</td>
+                <td>{{ item.hall or '' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty inline">
+        <h2>No candidate screenings</h2>
+        <p>当前日期范围内没有匹配 wishlist 的排片。</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

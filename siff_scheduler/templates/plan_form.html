@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}New plan · SIFF Scheduler{% endblock %}
+
+{% block content %}
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Create planning run</p>
+      <h1>新建观影计划</h1>
+    </div>
+    <a class="button ghost" href="{{ url_for('plans') }}">Back</a>
+  </section>
+
+  <form class="panel" method="post" action="{{ url_for('create_plan_route') }}">
+    {% include "_plan_editor.html" %}
+    <div class="actions">
+      <button class="button primary" type="submit">Create plan</button>
+    </div>
+  </form>
+{% endblock %}
