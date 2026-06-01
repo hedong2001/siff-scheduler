@@ -7,24 +7,7 @@ from .text_utils import iso_now
 from .transfers import canonical_pair, choose_transfer
 
 
-SOLVER_PROFILES = {
-    "conservative": {
-        "time_field": "safe_min",
-        "use_venue_buffers": True,
-        "grace_min": 0,
-        "prefer_mode_priority": True,
-        "allowed_modes": None,
-        "mode_overrides": {},
-    },
-    "aggressive": {
-        "time_field": "typical_min",
-        "use_venue_buffers": False,
-        "grace_min": 3,
-        "prefer_mode_priority": False,
-        "allowed_modes": None,
-        "mode_overrides": {},
-    },
-}
+DEFAULT_MIN_BUFFER_MIN = 10
 
 
 def _require_ortools():
@@ -84,52 +67,49 @@ def _transition(
     conn,
     first: dict,
     second: dict,
-    profile: dict | None = None,
+    config: dict | None = None,
 ) -> tuple[bool, dict | None, int | None]:
-    profile = profile or SOLVER_PROFILES["conservative"]
-    if second["start_dt"] < first["end_dt"]:
-        return False, None, None
-    available = int((second["start_dt"] - first["end_dt"]).total_seconds() // 60)
-    if profile["use_venue_buffers"]:
-        available -= first["exit_buffer_min"] + second["entry_buffer_min"]
-    max_transfer_min = available + profile["grace_min"]
+    config = config or {}
+    min_buffer_min = int(config.get("min_buffer_min", DEFAULT_MIN_BUFFER_MIN))
+    clock_gap_min = int((second["start_dt"] - first["end_dt"]).total_seconds() // 60)
+    max_transfer_min = clock_gap_min - min_buffer_min
     if max_transfer_min < 0:
         return False, None, None
-    allowed_modes = _allowed_modes_for(profile, first["venue_id"], second["venue_id"])
+    allowed_modes = _allowed_modes_for(config, first["venue_id"], second["venue_id"])
     option = choose_transfer(
         conn,
         first["venue_id"],
         second["venue_id"],
         max_transfer_min,
-        time_field=profile["time_field"],
-        prefer_mode_priority=profile["prefer_mode_priority"],
+        prefer_mode_priority=False,
         allowed_modes=allowed_modes,
     )
     if not option:
         return False, None, None
-    slack = max_transfer_min - option[profile["time_field"]]
-    return True, option, slack
+    remaining_min = clock_gap_min - option["typical_min"]
+    return True, option, remaining_min
 
 
-def _allowed_modes_for(profile: dict, from_venue_id: int, to_venue_id: int) -> set[str] | None:
+def _allowed_modes_for(config: dict, from_venue_id: int, to_venue_id: int) -> set[str] | None:
     if from_venue_id == to_venue_id:
-        return profile.get("allowed_modes")
+        return config.get("allowed_modes")
     pair = canonical_pair(from_venue_id, to_venue_id)
-    return profile.get("mode_overrides", {}).get(pair, profile.get("allowed_modes"))
+    return config.get("mode_overrides", {}).get(pair, config.get("allowed_modes"))
 
 
-def _risk_for(option: dict | None, slack: int | None) -> str:
+def _risk_for(option: dict | None, remaining_min: int | None, min_buffer_min: int) -> str:
     if option is None:
         return "none"
-    if slack is None or slack < 10 or option.get("reliability") == "low":
+    if remaining_min is None or remaining_min < min_buffer_min + 5 or option.get("reliability") == "low":
         return "high"
-    if slack < 20 or option.get("mode") == "taxi" or option.get("reliability") == "medium":
+    if remaining_min < min_buffer_min + 15 or option.get("mode") == "taxi" or option.get("reliability") == "medium":
         return "medium"
     return "low"
 
 
-def _selected_summary(conn, selected: list[dict], wishlist: list[dict], profile: dict | None = None) -> dict:
-    profile = profile or SOLVER_PROFILES["conservative"]
+def _selected_summary(conn, selected: list[dict], wishlist: list[dict], config: dict | None = None) -> dict:
+    config = config or {}
+    min_buffer_min = int(config.get("min_buffer_min", DEFAULT_MIN_BUFFER_MIN))
     selected_sorted = sorted(selected, key=lambda item: (item["screening_date"], item["start_dt"]))
     days: dict[str, list[dict]] = {}
     for item in selected_sorted:
@@ -145,14 +125,18 @@ def _selected_summary(conn, selected: list[dict], wishlist: list[dict], profile:
         for seq, item in enumerate(items, start=1):
             incoming = {"transfer": None, "slack_min": None, "risk": "none"}
             if previous is not None:
-                ok, option, slack = _transition(conn, previous, item, profile)
-                risk = _risk_for(option, slack) if ok else "high"
+                ok, option, remaining_min = _transition(conn, previous, item, config)
+                risk = _risk_for(option, remaining_min, min_buffer_min) if ok else "high"
+                time_min = option["typical_min"] if option else None
+                clock_gap_min = int((item["start_dt"] - previous["end_dt"]).total_seconds() // 60)
                 incoming = {
                     "transfer": option,
-                    "slack_min": slack,
+                    "slack_min": remaining_min,
+                    "clock_remaining_min": remaining_min,
                     "risk": risk,
-                    "time_field": profile["time_field"],
-                    "time_min": option[profile["time_field"]] if option else None,
+                    "time_min": time_min,
+                    "min_buffer_min": min_buffer_min,
+                    "clock_gap_min": clock_gap_min,
                 }
                 if risk_order[risk] > risk_order[overall_risk]:
                     overall_risk = risk
@@ -195,22 +179,22 @@ def solve_plan(
     conn,
     plan_name: str,
     top_k: int,
-    profile: str = "conservative",
+    min_buffer_min: int = DEFAULT_MIN_BUFFER_MIN,
     allowed_modes: set[str] | None = None,
     mode_overrides: dict[tuple[int, int], set[str]] | None = None,
 ) -> dict[str, int]:
     cp_model = _require_ortools()
-    if profile not in SOLVER_PROFILES:
-        raise ValueError(f"Unknown solver profile: {profile}")
-    solver_profile = dict(SOLVER_PROFILES[profile])
-    solver_profile["allowed_modes"] = allowed_modes
-    solver_profile["mode_overrides"] = mode_overrides or {}
+    solver_config = {
+        "min_buffer_min": int(min_buffer_min),
+        "allowed_modes": allowed_modes,
+        "mode_overrides": mode_overrides or {},
+    }
     plan, selected_dates = _load_plan(conn, plan_name)
     candidates = _load_candidates(conn, plan["id"], selected_dates)
     if not candidates:
         raise ValueError(f"No candidate screenings for plan: {plan_name}")
 
-    daily_paths = _build_daily_paths(conn, candidates, plan["max_movies_per_day"], solver_profile)
+    daily_paths = _build_daily_paths(conn, candidates, plan["max_movies_per_day"], solver_config)
     model = cp_model.CpModel()
     path_variables = []
     by_date: dict[str, list[int]] = {}
@@ -254,7 +238,7 @@ def solve_plan(
         ]
         if not selected:
             break
-        summary = _selected_summary(conn, selected, [dict(row) for row in wishlist], solver_profile)
+        summary = _selected_summary(conn, selected, [dict(row) for row in wishlist], solver_config)
         covered_count = len({item["normalized_title"] for item in selected})
         priority_score = sum(int(item["priority"]) for item in selected)
         cur = conn.execute(
@@ -311,7 +295,7 @@ def solve_plan(
     return {"itineraries": found}
 
 
-def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, profile: dict) -> list[dict]:
+def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, config: dict) -> list[dict]:
     by_date: dict[str, list[dict]] = {}
     for item in candidates:
         by_date.setdefault(item["screening_date"], []).append(item)
@@ -339,7 +323,7 @@ def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, profile: 
                 if item["normalized_title"] in film_set:
                     continue
                 if previous is not None:
-                    feasible, _, _ = _transition(conn, previous, item, profile)
+                    feasible, _, _ = _transition(conn, previous, item, config)
                     if not feasible:
                         continue
                 current.append(item)
@@ -384,11 +368,11 @@ def render_itinerary_markdown(conn, plan_name: str, rank: int) -> str:
             incoming = screening["incoming"]
             if incoming["transfer"]:
                 transfer = incoming["transfer"]
-                label = "safe" if incoming.get("time_field", "safe_min") == "safe_min" else "typical"
-                transfer_min = incoming.get("time_min") or transfer[label + "_min"]
+                transfer_min = incoming.get("time_min") or transfer["typical_min"]
                 lines.append(
-                    f"  - transfer: {transfer['mode']} {transfer_min} min {label}, "
-                    f"slack {incoming['slack_min']} min, risk {incoming['risk']}"
+                    f"  - transfer: {transfer['mode']} {transfer_min} min, "
+                    f"remaining {incoming.get('clock_remaining_min', incoming['slack_min'])} min, "
+                    f"risk {incoming['risk']}"
                 )
             lines.append(
                 f"- {start}-{end} {screening['film']} @ {screening['venue']} {screening['hall'] or ''}".rstrip()

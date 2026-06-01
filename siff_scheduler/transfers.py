@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-MODE_PRIORITY = {"metro": 0, "mixed": 1, "walk": 2, "taxi": 3}
+MODE_PRIORITY = {"metro": 0, "mixed": 1, "walk": 2, "bike": 3, "taxi": 4}
 
 
 def canonical_pair(a_id: int, b_id: int) -> tuple[int, int]:
@@ -22,7 +22,6 @@ def get_transfer_options(conn, venue_a_id: int, venue_b_id: int) -> list[dict]:
                 "id": None,
                 "mode": "same_venue",
                 "typical_min": 0,
-                "safe_min": 0,
                 "reliability": "high",
                 "route_summary": "同影院",
             }
@@ -33,8 +32,8 @@ def get_transfer_options(conn, venue_a_id: int, venue_b_id: int) -> list[dict]:
         SELECT * FROM transfers
         WHERE venue_a_id = ? AND venue_b_id = ?
         ORDER BY
-            CASE mode WHEN 'metro' THEN 0 WHEN 'mixed' THEN 1 WHEN 'walk' THEN 2 WHEN 'taxi' THEN 3 ELSE 9 END,
-            safe_min ASC
+            CASE mode WHEN 'metro' THEN 0 WHEN 'mixed' THEN 1 WHEN 'walk' THEN 2 WHEN 'bike' THEN 3 WHEN 'taxi' THEN 4 ELSE 9 END,
+            typical_min ASC
         """,
         (a_id, b_id),
     ).fetchall()
@@ -46,17 +45,16 @@ def choose_transfer(
     from_venue_id: int,
     to_venue_id: int,
     max_min: int | None = None,
-    time_field: str = "safe_min",
-    prefer_mode_priority: bool = True,
+    prefer_mode_priority: bool = False,
     allowed_modes: set[str] | None = None,
 ) -> dict | None:
     options = get_transfer_options(conn, from_venue_id, to_venue_id)
     if allowed_modes is not None:
         options = [option for option in options if option["mode"] == "same_venue" or option["mode"] in allowed_modes]
     if not prefer_mode_priority:
-        options = sorted(options, key=lambda option: (option[time_field], MODE_PRIORITY.get(option["mode"], 9)))
+        options = sorted(options, key=lambda option: (option["typical_min"], MODE_PRIORITY.get(option["mode"], 9)))
     for option in options:
-        if max_min is None or option[time_field] <= max_min:
+        if max_min is None or option["typical_min"] <= max_min:
             return option
     return None
 
@@ -76,13 +74,12 @@ def import_transfers(conn, path: Path) -> dict[str, int]:
             conn.execute(
                 """
                 INSERT INTO transfers(
-                    venue_a_id, venue_b_id, mode, typical_min, safe_min, reliability,
+                    venue_a_id, venue_b_id, mode, typical_min, reliability,
                     route_summary, source, notes, last_verified_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(venue_a_id, venue_b_id, mode) DO UPDATE SET
                     typical_min=excluded.typical_min,
-                    safe_min=excluded.safe_min,
                     reliability=excluded.reliability,
                     route_summary=excluded.route_summary,
                     source=excluded.source,
@@ -94,7 +91,6 @@ def import_transfers(conn, path: Path) -> dict[str, int]:
                     b_id,
                     (row.get("mode") or "metro").strip(),
                     int(row["typical_min"]),
-                    int(row["safe_min"]),
                     (row.get("reliability") or "medium").strip(),
                     row.get("route_summary") or None,
                     row.get("source") or None,
@@ -152,7 +148,6 @@ def export_transfer_pairs(conn, plan_name: str, gap_min: int, out_path: Path) ->
                 "venue_b",
                 "mode",
                 "typical_min",
-                "safe_min",
                 "reliability",
                 "route_summary",
                 "source",
@@ -168,7 +163,6 @@ def export_transfer_pairs(conn, plan_name: str, gap_min: int, out_path: Path) ->
                     "venue_b": venue_names[b_id],
                     "mode": "metro",
                     "typical_min": "",
-                    "safe_min": "",
                     "reliability": "medium",
                     "route_summary": "",
                     "source": "",
