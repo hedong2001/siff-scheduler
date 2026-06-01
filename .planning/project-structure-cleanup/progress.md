@@ -19,9 +19,9 @@
   - Initialized persistent planning files using the planning-with-files pattern.
   - Captured requirements, decisions, and known constraints.
 - Files created/modified:
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/task_plan.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/findings.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/progress.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/task_plan.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/findings.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/progress.md`
 
 ### Phase 3: Design Document
 - **Status:** complete
@@ -39,9 +39,9 @@
   - Renamed the default branch to `main`.
   - Discovered existing SIFF source data files and decided not to include them in the initial docs commit.
 - Files created/modified:
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/task_plan.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/findings.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/progress.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/task_plan.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/findings.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/progress.md`
 
 ### Phase 5: Delivery
 - **Status:** complete
@@ -50,9 +50,9 @@
   - Left existing SIFF source data files untracked.
 - Files created/modified:
   - Git commit includes:
-    - `/Users/hedong/工具/siff-scheduler/docs/logs/task_plan.md`
-    - `/Users/hedong/工具/siff-scheduler/docs/logs/findings.md`
-    - `/Users/hedong/工具/siff-scheduler/docs/logs/progress.md`
+    - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/task_plan.md`
+    - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/findings.md`
+    - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/progress.md`
     - `/Users/hedong/工具/siff-scheduler/docs/specs/2026-05-31-siff-scheduler-design.md`
 
 ## Test Results
@@ -92,9 +92,9 @@
   - Installed OR-Tools and pytest into `.venv`.
   - Added Python package, CLI, SQLite schema, importers, transfer utilities, solver, and tests.
 - Files created/modified:
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/task_plan.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/findings.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/progress.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/task_plan.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/findings.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/progress.md`
   - `/Users/hedong/工具/siff-scheduler/.gitignore`
   - `/Users/hedong/工具/siff-scheduler/requirements.txt`
   - `/Users/hedong/工具/siff-scheduler/siff_scheduler/`

@@ -52,9 +52,9 @@
 ## Resources
 - Design document: `/Users/hedong/工具/siff-scheduler/docs/specs/2026-05-31-siff-scheduler-design.md`
 - Planning files:
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/task_plan.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/findings.md`
-  - `/Users/hedong/工具/siff-scheduler/docs/logs/progress.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/task_plan.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/findings.md`
+  - `/Users/hedong/工具/siff-scheduler/.planning/project-structure-cleanup/progress.md`
 - Existing source data files:
   - `/Users/hedong/工具/siff-scheduler/data/source/2025/2025schedule.csv`
   - `/Users/hedong/工具/siff-scheduler/data/source/2025/2025target.md`

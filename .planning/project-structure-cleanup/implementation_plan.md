@@ -16,7 +16,7 @@
 - Move source data to `data/source/`
 - Move generated CSV files to `data/generated/`
 - Move local SQLite data to `data/local/`
-- Move project logs to `docs/logs/`
+- Move project logs to `.planning/project-structure-cleanup/`
 - Move design specs to `docs/specs/`
 
 - [x] Create target folders.
@@ -30,7 +30,7 @@
 - Modify: `siff_scheduler/db.py`
 - Modify: `tests/test_importers.py`
 - Modify: `tests/test_transfers_solver.py`
-- Modify: `docs/logs/*.md`
+- Modify: `.planning/project-structure-cleanup/*.md`
 
 - [x] Set the default database path to `data/local/siff.sqlite`.
 - [x] Update examples to use `data/source/2025`, `data/source/theatre-list.md`, and `data/generated`.
