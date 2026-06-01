@@ -71,10 +71,10 @@ def cmd_fill_transfer_routes(args) -> None:
             Path(args.out),
             key,
             city=args.city,
-            safe_buffer_min=args.safe_buffer_min,
             route_date=args.route_date,
             route_time=args.route_time,
             include_driving=args.include_driving,
+            include_bicycling=args.include_bicycling,
             overwrite=args.overwrite,
         )
         import_stats = None
@@ -112,7 +112,7 @@ def cmd_solve(args) -> None:
             conn,
             args.plan,
             args.top_k,
-            profile=args.profile,
+            min_buffer_min=args.min_buffer_min,
             allowed_modes=allowed_modes,
             mode_overrides=mode_overrides,
         )
@@ -163,6 +163,13 @@ def cmd_show_itinerary(args) -> None:
         print(render_itinerary_markdown(conn, args.plan, args.rank))
 
 
+def cmd_web(args) -> None:
+    from .web import create_app
+
+    app = create_app(_db_path(args))
+    app.run(host=args.host, port=args.port, debug=args.debug)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="siff_scheduler")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -209,10 +216,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True)
     p.add_argument("--amap-key", help="Amap Web Service API key; defaults to AMAP_KEY")
     p.add_argument("--city", default="上海")
-    p.add_argument("--safe-buffer-min", type=int, default=10)
     p.add_argument("--route-date", help="Optional transit departure date, e.g. 2026-06-14")
     p.add_argument("--route-time", help="Optional transit departure time, e.g. 17:30")
     p.add_argument("--include-driving", action="store_true", help="Also write taxi/driving routes")
+    p.add_argument("--include-bicycling", action="store_true", help="Also write bicycling routes")
     p.add_argument("--import-db", action="store_true", help="Import the filled routes into the SQLite database")
     p.add_argument("--overwrite", action="store_true")
     add_db(p)
@@ -228,8 +235,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("solve")
     p.add_argument("--plan", required=True)
     p.add_argument("--top-k", type=int, default=5)
-    p.add_argument("--profile", choices=["conservative", "aggressive"], default="conservative")
-    p.add_argument("--modes", help="Comma-separated allowed transfer modes, e.g. metro,mixed,walk")
+    p.add_argument("--min-buffer-min", type=int, default=10, help="Minimum remaining minutes after travel; may be negative")
+    p.add_argument("--modes", help="Comma-separated allowed transfer modes, e.g. metro,mixed,walk,bike,taxi")
     p.add_argument(
         "--taxi-pairs",
         help="Semicolon-separated venue pairs where taxi is also allowed, e.g. A:B;C->D",
@@ -243,6 +250,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=["markdown"], default="markdown")
     add_db(p)
     p.set_defaults(func=cmd_show_itinerary)
+
+    p = sub.add_parser("web")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=5050)
+    p.add_argument("--debug", action="store_true")
+    add_db(p)
+    p.set_defaults(func=cmd_web)
     return parser
 
 
