@@ -41,9 +41,22 @@ def get_transfer_options(conn, venue_a_id: int, venue_b_id: int) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def choose_transfer(conn, from_venue_id: int, to_venue_id: int, max_safe_min: int | None = None) -> dict | None:
-    for option in get_transfer_options(conn, from_venue_id, to_venue_id):
-        if max_safe_min is None or option["safe_min"] <= max_safe_min:
+def choose_transfer(
+    conn,
+    from_venue_id: int,
+    to_venue_id: int,
+    max_min: int | None = None,
+    time_field: str = "safe_min",
+    prefer_mode_priority: bool = True,
+    allowed_modes: set[str] | None = None,
+) -> dict | None:
+    options = get_transfer_options(conn, from_venue_id, to_venue_id)
+    if allowed_modes is not None:
+        options = [option for option in options if option["mode"] == "same_venue" or option["mode"] in allowed_modes]
+    if not prefer_mode_priority:
+        options = sorted(options, key=lambda option: (option[time_field], MODE_PRIORITY.get(option["mode"], 9)))
+    for option in options:
+        if max_min is None or option[time_field] <= max_min:
             return option
     return None
 
@@ -164,4 +177,3 @@ def export_transfer_pairs(conn, plan_name: str, gap_min: int, out_path: Path) ->
                 }
             )
     return {"pairs": len(pairs)}
-

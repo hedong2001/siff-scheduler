@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 
-DEFAULT_DB = Path("data/siff.sqlite")
+DEFAULT_DB = Path("data/local/siff.sqlite")
 
 
 SCHEMA = """
@@ -127,4 +127,3 @@ def init_db(db_path: Path | str = DEFAULT_DB) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as conn:
         conn.executescript(SCHEMA)
-

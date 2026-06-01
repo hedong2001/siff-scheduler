@@ -8,4 +8,10 @@ __pycache__/
 .env
 data/*.sqlite
 data/*.sqlite-*
-
+data/**/*.sqlite
+data/**/*.sqlite-*
+data/local/
+data/generated/*-transfers.csv
+data/generated/*-venue-locations.csv
+data/generated/*itineraries.md
+data/generated/user-*.md

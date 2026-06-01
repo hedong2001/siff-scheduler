@@ -4,7 +4,7 @@
 Implement a Python CLI SIFF scheduler that imports 2025 CSV data, stores it in SQLite, exports target transfer pairs, and solves multi-day itineraries with OR-Tools CP-SAT.
 
 ## Current Phase
-Phase 8
+Phase 9
 
 ## Phases
 
@@ -21,7 +21,7 @@ Phase 8
 - **Status:** complete
 
 ### Phase 3: Design Document
-- [x] Create docs/superpowers/specs/2026-05-31-siff-scheduler-design.md.
+- [x] Create docs/specs/2026-05-31-siff-scheduler-design.md.
 - [x] Cover data schema, optimization model, import flow, output model, and first-version scope.
 - **Status:** complete
 
@@ -53,8 +53,16 @@ Phase 8
 - [x] Add unit and integration tests.
 - [x] Run tests in `.venv`.
 - [x] Run 2025 end-to-end import and solve flow.
-- [ ] Research and fill real route times in `data/2025-target-transfers.csv`.
-- **Status:** in_progress
+- [x] Research and fill real route times in `data/generated/2025-target-transfers.csv`.
+- **Status:** complete
+
+### Phase 9: Route Calibration & User Plan Validation
+- [x] Calibrate Amap venue locations with POI search and fixed hints for sensitive venues such as 上海影城SHO.
+- [x] Regenerate route data with POI-calibrated locations and 2026-06-01 12:00 departure timing.
+- [x] Add solver support for public-transit mode restrictions with specific taxi-allowed venue pairs.
+- [x] Validate the user's 13/13 plan under public transit plus two confirmed taxi exceptions.
+- [x] Export all 13/13 itineraries under that rule.
+- **Status:** complete
 
 ## Key Questions
 1. What is the planning objective?
@@ -76,13 +84,16 @@ Phase 8
 | Use Homebrew Python with a project `.venv` | Avoid global/system pip changes and keep dependencies local. |
 | Treat first-version transfers as undirected | User prefers A-B and B-A to share the same travel time for simpler maintenance. |
 | Prefer metro transfers over taxi | Traffic data should prioritize metro and only fall back to taxi when metro is unavailable or unsuitable. |
+| Allow taxi on explicitly confirmed venue pairs | The user's 13/13 plan uses taxi for 沪北电影院 -> 上海影城SHO and 黄浦剧场 -> 上海百丽宫影城（万象城店） while keeping other transfers public-transit only. |
 
 ## Errors Encountered
 | Error | Attempt | Resolution |
 |-------|---------|------------|
 | Initial `git log` failed because project directory was not a git repository | 1 | Initialized a git repository and renamed the default branch to `main`. |
+| Amap geocoding misread several schedule-only venue names without addresses | 1 | Added venue geocode hints for五角场万达、沪北电影院、艺海剧院、寰映久光中心 and regenerated transfers. |
+| Amap transit API hit QPS limit during batch fill | 1 | Added retry/backoff handling for `10021` responses. |
 
 ## Notes
 - The design intentionally excludes UI implementation details.
 - The first implementation should prioritize correctness and explainability over advanced preference tuning.
-- `2025/2025schedule.csv` is the canonical schedule source; xlsx content is already represented there.
+- `data/source/2025/2025schedule.csv` is the canonical schedule source; xlsx content is already represented there.

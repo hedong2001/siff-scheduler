@@ -4,7 +4,27 @@ import datetime as dt
 import json
 
 from .text_utils import iso_now
-from .transfers import choose_transfer
+from .transfers import canonical_pair, choose_transfer
+
+
+SOLVER_PROFILES = {
+    "conservative": {
+        "time_field": "safe_min",
+        "use_venue_buffers": True,
+        "grace_min": 0,
+        "prefer_mode_priority": True,
+        "allowed_modes": None,
+        "mode_overrides": {},
+    },
+    "aggressive": {
+        "time_field": "typical_min",
+        "use_venue_buffers": False,
+        "grace_min": 3,
+        "prefer_mode_priority": False,
+        "allowed_modes": None,
+        "mode_overrides": {},
+    },
+}
 
 
 def _require_ortools():
@@ -60,18 +80,42 @@ def _load_candidates(conn, plan_id: int, selected_dates: set[str]) -> list[dict]
     return candidates
 
 
-def _transition(conn, first: dict, second: dict) -> tuple[bool, dict | None, int | None]:
+def _transition(
+    conn,
+    first: dict,
+    second: dict,
+    profile: dict | None = None,
+) -> tuple[bool, dict | None, int | None]:
+    profile = profile or SOLVER_PROFILES["conservative"]
     if second["start_dt"] < first["end_dt"]:
         return False, None, None
     available = int((second["start_dt"] - first["end_dt"]).total_seconds() // 60)
-    max_safe = available - first["exit_buffer_min"] - second["entry_buffer_min"]
-    if max_safe < 0:
+    if profile["use_venue_buffers"]:
+        available -= first["exit_buffer_min"] + second["entry_buffer_min"]
+    max_transfer_min = available + profile["grace_min"]
+    if max_transfer_min < 0:
         return False, None, None
-    option = choose_transfer(conn, first["venue_id"], second["venue_id"], max_safe)
+    allowed_modes = _allowed_modes_for(profile, first["venue_id"], second["venue_id"])
+    option = choose_transfer(
+        conn,
+        first["venue_id"],
+        second["venue_id"],
+        max_transfer_min,
+        time_field=profile["time_field"],
+        prefer_mode_priority=profile["prefer_mode_priority"],
+        allowed_modes=allowed_modes,
+    )
     if not option:
         return False, None, None
-    slack = max_safe - option["safe_min"]
+    slack = max_transfer_min - option[profile["time_field"]]
     return True, option, slack
+
+
+def _allowed_modes_for(profile: dict, from_venue_id: int, to_venue_id: int) -> set[str] | None:
+    if from_venue_id == to_venue_id:
+        return profile.get("allowed_modes")
+    pair = canonical_pair(from_venue_id, to_venue_id)
+    return profile.get("mode_overrides", {}).get(pair, profile.get("allowed_modes"))
 
 
 def _risk_for(option: dict | None, slack: int | None) -> str:
@@ -84,7 +128,8 @@ def _risk_for(option: dict | None, slack: int | None) -> str:
     return "low"
 
 
-def _selected_summary(conn, selected: list[dict], wishlist: list[dict]) -> dict:
+def _selected_summary(conn, selected: list[dict], wishlist: list[dict], profile: dict | None = None) -> dict:
+    profile = profile or SOLVER_PROFILES["conservative"]
     selected_sorted = sorted(selected, key=lambda item: (item["screening_date"], item["start_dt"]))
     days: dict[str, list[dict]] = {}
     for item in selected_sorted:
@@ -100,9 +145,15 @@ def _selected_summary(conn, selected: list[dict], wishlist: list[dict]) -> dict:
         for seq, item in enumerate(items, start=1):
             incoming = {"transfer": None, "slack_min": None, "risk": "none"}
             if previous is not None:
-                ok, option, slack = _transition(conn, previous, item)
+                ok, option, slack = _transition(conn, previous, item, profile)
                 risk = _risk_for(option, slack) if ok else "high"
-                incoming = {"transfer": option, "slack_min": slack, "risk": risk}
+                incoming = {
+                    "transfer": option,
+                    "slack_min": slack,
+                    "risk": risk,
+                    "time_field": profile["time_field"],
+                    "time_min": option[profile["time_field"]] if option else None,
+                }
                 if risk_order[risk] > risk_order[overall_risk]:
                     overall_risk = risk
             incoming_by_screening[item["screening_id"]] = incoming
@@ -140,44 +191,44 @@ def _selected_summary(conn, selected: list[dict], wishlist: list[dict]) -> dict:
     }
 
 
-def solve_plan(conn, plan_name: str, top_k: int) -> dict[str, int]:
+def solve_plan(
+    conn,
+    plan_name: str,
+    top_k: int,
+    profile: str = "conservative",
+    allowed_modes: set[str] | None = None,
+    mode_overrides: dict[tuple[int, int], set[str]] | None = None,
+) -> dict[str, int]:
     cp_model = _require_ortools()
+    if profile not in SOLVER_PROFILES:
+        raise ValueError(f"Unknown solver profile: {profile}")
+    solver_profile = dict(SOLVER_PROFILES[profile])
+    solver_profile["allowed_modes"] = allowed_modes
+    solver_profile["mode_overrides"] = mode_overrides or {}
     plan, selected_dates = _load_plan(conn, plan_name)
     candidates = _load_candidates(conn, plan["id"], selected_dates)
     if not candidates:
         raise ValueError(f"No candidate screenings for plan: {plan_name}")
 
+    daily_paths = _build_daily_paths(conn, candidates, plan["max_movies_per_day"], solver_profile)
     model = cp_model.CpModel()
-    variables = [model.NewBoolVar(f"x_{item['screening_id']}") for item in candidates]
-
-    by_film: dict[str, list[int]] = {}
+    path_variables = []
     by_date: dict[str, list[int]] = {}
-    for index, item in enumerate(candidates):
-        by_film.setdefault(item["normalized_title"], []).append(index)
-        by_date.setdefault(item["screening_date"], []).append(index)
-
-    for indexes in by_film.values():
-        model.Add(sum(variables[i] for i in indexes) <= 1)
-    for indexes in by_date.values():
-        model.Add(sum(variables[i] for i in indexes) <= plan["max_movies_per_day"])
-    model.Add(sum(variables) >= 1)
-
-    for i, first in enumerate(candidates):
-        for j in range(i + 1, len(candidates)):
-            second = candidates[j]
-            if first["screening_date"] != second["screening_date"]:
-                continue
-            if first["start_dt"] <= second["start_dt"]:
-                feasible, _, _ = _transition(conn, first, second)
-            else:
-                feasible, _, _ = _transition(conn, second, first)
-            if not feasible:
-                model.Add(variables[i] + variables[j] <= 1)
-
+    by_film: dict[str, list[int]] = {}
     objective_terms = []
-    for index, item in enumerate(candidates):
-        score = 100_000 + int(item["priority"]) * 1_000 + int(item["must_watch"]) * 5_000
-        objective_terms.append(score * variables[index])
+    for index, path in enumerate(daily_paths):
+        variable = model.NewBoolVar(f"path_{index}")
+        path_variables.append(variable)
+        by_date.setdefault(path["date"], []).append(index)
+        for film in path["film_set"]:
+            by_film.setdefault(film, []).append(index)
+        objective_terms.append(path["score"] * variable)
+
+    for indexes in by_date.values():
+        model.Add(sum(path_variables[i] for i in indexes) == 1)
+    for indexes in by_film.values():
+        model.Add(sum(path_variables[i] for i in indexes) <= 1)
+    model.Add(sum(len(path["film_set"]) * path_variables[i] for i, path in enumerate(daily_paths)) >= 1)
     model.Maximize(sum(objective_terms))
 
     conn.execute("DELETE FROM itineraries WHERE planning_run_id = ?", (plan["id"],))
@@ -193,11 +244,17 @@ def solve_plan(conn, plan_name: str, top_k: int) -> dict[str, int]:
         status = solver.Solve(model)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
-        selected_indexes = [i for i, variable in enumerate(variables) if solver.Value(variable)]
-        if not selected_indexes:
+        selected_path_indexes = [i for i, variable in enumerate(path_variables) if solver.Value(variable)]
+        if not selected_path_indexes:
             break
-        selected = [candidates[i] for i in selected_indexes]
-        summary = _selected_summary(conn, selected, [dict(row) for row in wishlist])
+        selected = [
+            screening
+            for path_index in selected_path_indexes
+            for screening in daily_paths[path_index]["screenings"]
+        ]
+        if not selected:
+            break
+        summary = _selected_summary(conn, selected, [dict(row) for row in wishlist], solver_profile)
         covered_count = len({item["normalized_title"] for item in selected})
         priority_score = sum(int(item["priority"]) for item in selected)
         cur = conn.execute(
@@ -248,10 +305,56 @@ def solve_plan(conn, plan_name: str, top_k: int) -> dict[str, int]:
                 ),
             )
         found += 1
-        model.Add(sum(variables[i] for i in selected_indexes) <= len(selected_indexes) - 1)
+        model.Add(sum(path_variables[i] for i in selected_path_indexes) <= len(selected_path_indexes) - 1)
 
     conn.commit()
     return {"itineraries": found}
+
+
+def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, profile: dict) -> list[dict]:
+    by_date: dict[str, list[dict]] = {}
+    for item in candidates:
+        by_date.setdefault(item["screening_date"], []).append(item)
+
+    paths = []
+    for date, items in sorted(by_date.items()):
+        day_items = sorted(items, key=lambda item: (item["start_dt"], item["end_dt"], item["film_title"]))
+        date_paths = [{"date": date, "screenings": [], "film_set": set(), "score": 0}]
+
+        def dfs(start_index: int, current: list[dict], film_set: set[str]) -> None:
+            if current:
+                date_paths.append(
+                    {
+                        "date": date,
+                        "screenings": list(current),
+                        "film_set": set(film_set),
+                        "score": sum(_screening_score(item) for item in current),
+                    }
+                )
+            if len(current) >= max_per_day:
+                return
+            previous = current[-1] if current else None
+            for index in range(start_index, len(day_items)):
+                item = day_items[index]
+                if item["normalized_title"] in film_set:
+                    continue
+                if previous is not None:
+                    feasible, _, _ = _transition(conn, previous, item, profile)
+                    if not feasible:
+                        continue
+                current.append(item)
+                film_set.add(item["normalized_title"])
+                dfs(index + 1, current, film_set)
+                film_set.remove(item["normalized_title"])
+                current.pop()
+
+        dfs(0, [], set())
+        paths.extend(date_paths)
+    return paths
+
+
+def _screening_score(item: dict) -> int:
+    return 100_000 + int(item["priority"]) * 1_000 + int(item["must_watch"]) * 5_000
 
 
 def render_itinerary_markdown(conn, plan_name: str, rank: int) -> str:
@@ -281,8 +384,10 @@ def render_itinerary_markdown(conn, plan_name: str, rank: int) -> str:
             incoming = screening["incoming"]
             if incoming["transfer"]:
                 transfer = incoming["transfer"]
+                label = "safe" if incoming.get("time_field", "safe_min") == "safe_min" else "typical"
+                transfer_min = incoming.get("time_min") or transfer[label + "_min"]
                 lines.append(
-                    f"  - transfer: {transfer['mode']} {transfer['safe_min']} min safe, "
+                    f"  - transfer: {transfer['mode']} {transfer_min} min {label}, "
                     f"slack {incoming['slack_min']} min, risk {incoming['risk']}"
                 )
             lines.append(
@@ -294,4 +399,3 @@ def render_itinerary_markdown(conn, plan_name: str, rank: int) -> str:
         for item in summary["uncovered"]:
             lines.append(f"- {item['title']}: {item['reason']}")
     return "\n".join(lines)
-

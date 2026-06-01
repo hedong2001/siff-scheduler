@@ -5,15 +5,16 @@ from siff_scheduler.importers import create_plan, import_screenings, import_venu
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "data" / "source"
 
 
 def test_2025_target_matches_all_titles(tmp_path):
     db = tmp_path / "test.sqlite"
     init_db(db)
     with connect(db) as conn:
-        import_venues(conn, ROOT / "theatre-list.md")
-        import_screenings(conn, ROOT / "2025/2025schedule.csv", 2025)
-        stats = create_plan(conn, ROOT / "2025/2025target.md", "target", 4)
+        import_venues(conn, SOURCE / "theatre-list.md")
+        import_screenings(conn, SOURCE / "2025/2025schedule.csv", 2025)
+        stats = create_plan(conn, SOURCE / "2025/2025target.md", "target", 4)
         assert stats["wishlist"] == 14
         assert stats["matched"] == 14
         count = conn.execute(
@@ -27,4 +28,3 @@ def test_2025_target_matches_all_titles(tmp_path):
             """
         ).fetchone()[0]
         assert count == 46
-
