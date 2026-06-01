@@ -64,7 +64,6 @@ CREATE TABLE IF NOT EXISTS transfers (
     venue_b_id INTEGER NOT NULL REFERENCES venues(id),
     mode TEXT NOT NULL,
     typical_min INTEGER NOT NULL,
-    safe_min INTEGER NOT NULL,
     reliability TEXT NOT NULL DEFAULT 'medium',
     route_summary TEXT,
     source TEXT,
@@ -132,6 +131,7 @@ def init_db(db_path: Path | str = DEFAULT_DB) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as conn:
         conn.executescript(SCHEMA)
+        _drop_transfer_safe_min(conn)
         _ensure_columns(
             conn,
             "venues",
@@ -143,6 +143,51 @@ def init_db(db_path: Path | str = DEFAULT_DB) -> None:
                 "amap_location_verified_at": "TEXT",
             },
         )
+
+
+def _drop_transfer_safe_min(conn: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(transfers)").fetchall()}
+    if "safe_min" not in columns:
+        return
+
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute(
+            """
+            CREATE TABLE transfers_new (
+                id INTEGER PRIMARY KEY,
+                venue_a_id INTEGER NOT NULL REFERENCES venues(id),
+                venue_b_id INTEGER NOT NULL REFERENCES venues(id),
+                mode TEXT NOT NULL,
+                typical_min INTEGER NOT NULL,
+                reliability TEXT NOT NULL DEFAULT 'medium',
+                route_summary TEXT,
+                source TEXT,
+                notes TEXT,
+                last_verified_at TEXT,
+                CHECK (venue_a_id < venue_b_id),
+                UNIQUE (venue_a_id, venue_b_id, mode)
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO transfers_new(
+                id, venue_a_id, venue_b_id, mode, typical_min, reliability,
+                route_summary, source, notes, last_verified_at
+            )
+            SELECT
+                id, venue_a_id, venue_b_id, mode, typical_min, reliability,
+                route_summary, source, notes, last_verified_at
+            FROM transfers
+            """
+        )
+        conn.execute("DROP TABLE transfers")
+        conn.execute("ALTER TABLE transfers_new RENAME TO transfers")
+        conn.commit()
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def _ensure_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
