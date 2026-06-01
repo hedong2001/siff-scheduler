@@ -22,7 +22,7 @@
 换乘 CSV 的字段格式：
 
 ```text
-venue_a,venue_b,mode,typical_min,safe_min,reliability,route_summary,source,notes,last_verified_at
+venue_a,venue_b,mode,typical_min,reliability,route_summary,source,notes,last_verified_at
 ```
 
 也可以用高德 Web Service 自动补交通信息，并通过 `--import-db` 直接落库到 SQLite：
@@ -32,6 +32,7 @@ AMAP_KEY=your-web-service-key \
   .venv/bin/python -m siff_scheduler fill-transfer-routes \
   data/generated/2025-target-transfer-pairs.csv \
   --out data/generated/2025-target-transfers.csv \
+  --include-bicycling \
   --import-db \
   --db data/local/siff.sqlite
 ```
@@ -66,18 +67,34 @@ AMAP_KEY=your-web-service-key \
 .venv/bin/python -m siff_scheduler show-itinerary --plan 2025-target --rank 1 --format markdown --db data/local/siff.sqlite
 ```
 
+求解器只使用交通表里的 `typical_min`。保守程度用 `--min-buffer-min` 表示：换场后至少还要剩下多少分钟；它可以是负数，表示允许迟到几分钟。
+
 如果要保持公共交通规则，但允许个别紧张换乘段打车，可以用 `--taxi-pairs` 指定影院对：
 
 ```bash
 .venv/bin/python -m siff_scheduler solve \
   --plan 2025-target \
-  --profile aggressive \
+  --min-buffer-min 10 \
   --modes metro,mixed,walk \
   --taxi-pairs '沪北电影院:上海影城SHO;黄浦剧场:上海百丽宫影城（万象城店）' \
   --db data/local/siff.sqlite
 ```
 
 如果没有导入跨影院交通信息，求解器会保持保守，只使用同影院换场。
+
+## 本地 UI
+
+可以启动一个本地 Web UI，直接编辑 SQLite 里的计划日期、wishlist 片单和优先级；影片、排片、影院、换乘和求解结果在 UI 中只读展示。
+
+```bash
+.venv/bin/python -m siff_scheduler web --db data/local/siff.sqlite
+```
+
+默认地址是 <http://127.0.0.1:5050>。如需改端口：
+
+```bash
+.venv/bin/python -m siff_scheduler web --port 5051 --db data/local/siff.sqlite
+```
 
 ## 测试
 
