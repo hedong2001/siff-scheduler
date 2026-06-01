@@ -36,6 +36,14 @@ AMAP_KEY=your-web-service-key \
   --db data/local/siff.sqlite
 ```
 
+如果只想补影院的高德 POI 坐标，不重查交通路线：
+
+```bash
+AMAP_KEY=your-web-service-key \
+  .venv/bin/python -m siff_scheduler fill-venue-locations \
+  --db data/local/siff.sqlite
+```
+
 默认情况下，高德公交路线请求不会发送固定出发 `date` 或 `time`，生成的是基准路线估计。要让出发窗口明确，可以指定日期和时间：
 
 ```bash

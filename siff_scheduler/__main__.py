@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from .amap import fill_transfer_csv
+from .amap import fill_transfer_csv, fill_venue_locations
 from .db import DEFAULT_DB, connect, init_db
 from .importers import create_plan, import_screenings, import_venues
 from .solver import render_itinerary_markdown, solve_plan
@@ -86,6 +86,19 @@ def cmd_fill_transfer_routes(args) -> None:
     )
     if import_stats is not None:
         print(f"imported {import_stats['transfers']} transfers into {_db_path(args)}")
+
+
+def cmd_fill_venue_locations(args) -> None:
+    key = args.amap_key or os.environ.get("AMAP_KEY")
+    if not key:
+        raise SystemExit("Missing Amap key. Pass --amap-key or set AMAP_KEY.")
+    init_db(_db_path(args))
+    with connect(_db_path(args)) as conn:
+        stats = fill_venue_locations(conn, key, city=args.city, overwrite=args.overwrite)
+    print(
+        f"filled {stats['filled']} venue locations in {_db_path(args)} "
+        f"({stats['skipped']} skipped, {stats['venues']} venues total)"
+    )
 
 
 def cmd_solve(args) -> None:
@@ -204,6 +217,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--overwrite", action="store_true")
     add_db(p)
     p.set_defaults(func=cmd_fill_transfer_routes)
+
+    p = sub.add_parser("fill-venue-locations")
+    p.add_argument("--amap-key", help="Amap Web Service API key; defaults to AMAP_KEY")
+    p.add_argument("--city", default="上海")
+    p.add_argument("--overwrite", action="store_true")
+    add_db(p)
+    p.set_defaults(func=cmd_fill_venue_locations)
 
     p = sub.add_parser("solve")
     p.add_argument("--plan", required=True)

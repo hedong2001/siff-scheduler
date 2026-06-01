@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS venues (
     normalized_name TEXT NOT NULL UNIQUE,
     district TEXT,
     address TEXT,
+    amap_location TEXT,
+    amap_poi_name TEXT,
+    amap_formatted_address TEXT,
+    amap_location_source TEXT,
+    amap_location_verified_at TEXT,
     entry_buffer_min INTEGER NOT NULL DEFAULT 10,
     exit_buffer_min INTEGER NOT NULL DEFAULT 8,
     notes TEXT
@@ -127,3 +132,21 @@ def init_db(db_path: Path | str = DEFAULT_DB) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as conn:
         conn.executescript(SCHEMA)
+        _ensure_columns(
+            conn,
+            "venues",
+            {
+                "amap_location": "TEXT",
+                "amap_poi_name": "TEXT",
+                "amap_formatted_address": "TEXT",
+                "amap_location_source": "TEXT",
+                "amap_location_verified_at": "TEXT",
+            },
+        )
+
+
+def _ensure_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    for name, definition in columns.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")

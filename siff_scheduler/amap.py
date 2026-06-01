@@ -23,6 +23,7 @@ VENUE_GEOCODE_HINTS = {
         "district": "长宁区",
         "address": "新华路160号",
         "location": "121.429669,31.202556",
+        "poi_name": "SFC上海影城(上海SHO杜比剧场)",
         "formatted_address": "上海市长宁区SFC上海影城(上海SHO杜比剧场)新华路160号",
     },
     "万达影城（五角场万达广场店）": {
@@ -53,6 +54,8 @@ class VenueLocation:
     name: str
     location: str
     formatted_address: str
+    source: str
+    poi_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,8 @@ class AmapClient:
                 name=name,
                 location=hint["location"],
                 formatted_address=hint.get("formatted_address") or name,
+                source="hint",
+                poi_name=hint.get("poi_name") or name,
             )
         district = hint.get("district") or district
         address = hint.get("address") or address
@@ -105,6 +110,8 @@ class AmapClient:
                 name=name,
                 location=poi["location"],
                 formatted_address=_poi_address(poi),
+                source="amap_poi",
+                poi_name=poi.get("name") or name,
             )
 
         queries = []
@@ -127,6 +134,8 @@ class AmapClient:
                     name=name,
                     location=best["location"],
                     formatted_address=best.get("formatted_address") or query,
+                    source="amap_geocode",
+                    poi_name=best.get("formatted_address") or name,
                 )
         raise AmapError(f"No geocode found for {name} (count={last_count})")
 
@@ -322,8 +331,8 @@ def fill_transfer_csv(
             continue
         venue_a = _venue_record(conn, row["venue_a"])
         venue_b = _venue_record(conn, row["venue_b"])
-        origin = _location_for(client, locations, venue_a)
-        destination = _location_for(client, locations, venue_b)
+        origin = _location_for(conn, client, locations, venue_a)
+        destination = _location_for(conn, client, locations, venue_b)
         stats["geocoded"] = len(locations)
         route = client.transit_route(
             origin,
@@ -372,6 +381,28 @@ def fill_transfer_csv(
         writer = csv.DictWriter(target, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(output_rows)
+    conn.commit()
+    return stats
+
+
+def fill_venue_locations(
+    conn,
+    amap_key: str,
+    city: str = "上海",
+    overwrite: bool = False,
+) -> dict[str, int]:
+    client = AmapClient(amap_key, city=city)
+    rows = conn.execute("SELECT * FROM venues ORDER BY name").fetchall()
+    stats = {"venues": len(rows), "filled": 0, "skipped": 0}
+    for row in rows:
+        venue = dict(row)
+        if venue.get("amap_location") and not overwrite:
+            stats["skipped"] += 1
+            continue
+        location = client.geocode(venue["name"], venue.get("district"), venue.get("address"))
+        _save_location(conn, venue["id"], location)
+        stats["filled"] += 1
+    conn.commit()
     return stats
 
 
@@ -382,11 +413,45 @@ def _venue_record(conn, name: str) -> dict:
     return dict(row)
 
 
-def _location_for(client: AmapClient, cache: dict[str, VenueLocation], venue: dict) -> VenueLocation:
+def _location_for(conn, client: AmapClient, cache: dict[str, VenueLocation], venue: dict) -> VenueLocation:
     name = venue["name"]
     if name not in cache:
-        cache[name] = client.geocode(name, venue.get("district"), venue.get("address"))
+        if venue.get("amap_location"):
+            cache[name] = VenueLocation(
+                name=name,
+                location=venue["amap_location"],
+                formatted_address=venue.get("amap_formatted_address") or venue.get("address") or name,
+                source=venue.get("amap_location_source") or "database",
+                poi_name=venue.get("amap_poi_name") or name,
+            )
+        else:
+            location = client.geocode(name, venue.get("district"), venue.get("address"))
+            _save_location(conn=conn, venue_id=venue["id"], location=location)
+            cache[name] = location
     return cache[name]
+
+
+def _save_location(conn, venue_id: int, location: VenueLocation) -> None:
+    conn.execute(
+        """
+        UPDATE venues
+        SET
+            amap_location = ?,
+            amap_poi_name = ?,
+            amap_formatted_address = ?,
+            amap_location_source = ?,
+            amap_location_verified_at = ?
+        WHERE id = ?
+        """,
+        (
+            location.location,
+            location.poi_name or location.name,
+            location.formatted_address,
+            location.source,
+            _today_iso(),
+            venue_id,
+        ),
+    )
 
 
 def _extract_lines(route: dict) -> list[str]:
