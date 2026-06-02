@@ -127,6 +127,37 @@ def test_solve_route_generates_itinerary(tmp_path):
         assert count == 1
 
 
+def test_solve_transport_defaults_to_metro_only_in_ui(tmp_path):
+    db = tmp_path / "web.sqlite"
+    title, date = _seed_db(db)
+    app = create_app(db)
+    client = app.test_client()
+    client.post(
+        "/plans/new",
+        data={
+            "name": "web-plan",
+            "selected_dates": [date],
+            "max_movies_per_day": "1",
+            "film_title": [title],
+            "priority": ["5"],
+        },
+    )
+    with connect(db) as conn:
+        plan_id = conn.execute("SELECT id FROM planning_runs WHERE name = 'web-plan'").fetchone()["id"]
+
+    response = client.get(f"/plans/{plan_id}")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    transport = html.split('<fieldset class="mode-picker">', 1)[1].split("</fieldset>", 1)[0]
+    assert 'value="metro" checked' in transport
+    assert 'value="bike" checked' not in transport
+    assert 'value="taxi" checked' not in transport
+    assert 'value="public"' not in transport
+    assert 'value="driving"' not in transport
+    assert 'data-default-transport="metro"' in html
+
+
 def test_plan_summaries_do_not_multiply_wishlist_by_itineraries(tmp_path):
     db = tmp_path / "web.sqlite"
     title, date = _seed_db(db)
@@ -198,6 +229,7 @@ def test_solve_route_applies_transport_strategy(tmp_path):
             """,
             [
                 (*pair, "metro", 50, "high"),
+                (*pair, "walk", 25, "high"),
                 (*pair, "bike", 25, "medium"),
                 (*pair, "taxi", 20, "medium"),
             ],
@@ -209,17 +241,27 @@ def test_solve_route_applies_transport_strategy(tmp_path):
 
     response = client.post(
         f"/plans/{plan_id}/solve",
-        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["public"]},
+        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["metro"]},
     )
 
     assert response.status_code == 302
     with connect(db) as conn:
         itinerary = conn.execute("SELECT covered_count FROM itineraries WHERE rank = 1").fetchone()
-        assert itinerary["covered_count"] == 1
+        assert itinerary["covered_count"] == 2
+        transfer = conn.execute(
+            """
+            SELECT t.mode
+            FROM itinerary_screenings its
+            JOIN transfers t ON t.id = its.incoming_transfer_id
+            JOIN itineraries i ON i.id = its.itinerary_id
+            WHERE i.rank = 1
+            """
+        ).fetchone()
+        assert transfer["mode"] == "walk"
 
     response = client.post(
         f"/plans/{plan_id}/solve",
-        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["driving"]},
+        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["taxi"]},
     )
 
     assert response.status_code == 302
@@ -229,7 +271,7 @@ def test_solve_route_applies_transport_strategy(tmp_path):
 
     response = client.post(
         f"/plans/{plan_id}/solve",
-        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["public", "bike", "driving"]},
+        data={"top_k": "1", "min_buffer_min": "10", "transport_strategy": ["metro", "bike", "taxi"]},
     )
 
     assert response.status_code == 302

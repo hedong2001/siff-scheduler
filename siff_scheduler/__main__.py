@@ -126,7 +126,7 @@ def _parse_taxi_pairs(
 ) -> dict[tuple[int, int], set[str]]:
     if not value:
         return {}
-    override_modes = set(allowed_modes) if allowed_modes is not None else {"metro", "mixed", "walk"}
+    override_modes = set(allowed_modes) if allowed_modes is not None else {"metro", "walk"}
     override_modes.add("taxi")
     overrides: dict[tuple[int, int], set[str]] = {}
     for raw_pair in value.split(";"):
@@ -236,7 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--plan", required=True)
     p.add_argument("--top-k", type=int, default=5)
     p.add_argument("--min-buffer-min", type=int, default=10, help="Minimum remaining minutes after travel; may be negative")
-    p.add_argument("--modes", help="Comma-separated allowed transfer modes, e.g. metro,mixed,walk,bike,taxi")
+    p.add_argument("--modes", help="Comma-separated allowed transfer modes, e.g. metro,walk,bike,taxi")
     p.add_argument(
         "--taxi-pairs",
         help="Semicolon-separated venue pairs where taxi is also allowed, e.g. A:B;C->D",

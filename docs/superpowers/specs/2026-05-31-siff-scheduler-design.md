@@ -99,7 +99,7 @@ Important indexes:
 | id | integer primary key | Internal ID. |
 | from_venue_id | integer not null | References `venues.id`. |
 | to_venue_id | integer not null | References `venues.id`. |
-| mode | text not null | `metro`, `taxi`, `walk`, `bike`, `mixed`. |
+| mode | text not null | `metro`, `taxi`, `walk`, `bike`. |
 | typical_min | integer not null | Normal-case duration. |
 | safe_min | integer not null | Conservative duration used by the solver. |
 | walk_min | integer | Optional total walking time. |

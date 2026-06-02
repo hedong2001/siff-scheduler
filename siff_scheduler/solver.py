@@ -8,6 +8,17 @@ from .transfers import canonical_pair, choose_transfer
 
 
 DEFAULT_MIN_BUFFER_MIN = 10
+COVERAGE_SCORE = 100_000
+PRIORITY_SCORE = 1_000
+MUST_WATCH_SCORE = 5_000
+TRANSFER_MODE_PENALTY = {
+    "same_venue": 0,
+    "metro": 100,
+    "walk": 200,
+    "bike": 300,
+    "taxi": 5_000,
+}
+TRANSFER_MINUTE_PENALTY = 1
 
 
 def _require_ortools():
@@ -305,14 +316,14 @@ def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, config: d
         day_items = sorted(items, key=lambda item: (item["start_dt"], item["end_dt"], item["film_title"]))
         date_paths = [{"date": date, "screenings": [], "film_set": set(), "score": 0}]
 
-        def dfs(start_index: int, current: list[dict], film_set: set[str]) -> None:
+        def dfs(start_index: int, current: list[dict], film_set: set[str], transfer_penalty: int) -> None:
             if current:
                 date_paths.append(
                     {
                         "date": date,
                         "screenings": list(current),
                         "film_set": set(film_set),
-                        "score": sum(_screening_score(item) for item in current),
+                        "score": sum(_screening_score(item) for item in current) - transfer_penalty,
                     }
                 )
             if len(current) >= max_per_day:
@@ -322,23 +333,32 @@ def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, config: d
                 item = day_items[index]
                 if item["normalized_title"] in film_set:
                     continue
+                extra_penalty = 0
                 if previous is not None:
-                    feasible, _, _ = _transition(conn, previous, item, config)
+                    feasible, option, _ = _transition(conn, previous, item, config)
                     if not feasible:
                         continue
+                    extra_penalty = _transfer_penalty(option)
                 current.append(item)
                 film_set.add(item["normalized_title"])
-                dfs(index + 1, current, film_set)
+                dfs(index + 1, current, film_set, transfer_penalty + extra_penalty)
                 film_set.remove(item["normalized_title"])
                 current.pop()
 
-        dfs(0, [], set())
+        dfs(0, [], set(), 0)
         paths.extend(date_paths)
     return paths
 
 
 def _screening_score(item: dict) -> int:
-    return 100_000 + int(item["priority"]) * 1_000 + int(item["must_watch"]) * 5_000
+    return COVERAGE_SCORE + int(item["priority"]) * PRIORITY_SCORE + int(item["must_watch"]) * MUST_WATCH_SCORE
+
+
+def _transfer_penalty(option: dict | None) -> int:
+    if option is None:
+        return 0
+    mode_penalty = TRANSFER_MODE_PENALTY.get(option.get("mode"), 8_000)
+    return mode_penalty + int(option.get("typical_min") or 0) * TRANSFER_MINUTE_PENALTY
 
 
 def render_itinerary_markdown(conn, plan_name: str, rank: int) -> str:

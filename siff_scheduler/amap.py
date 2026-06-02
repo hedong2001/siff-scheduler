@@ -216,9 +216,17 @@ class AmapClient:
         route = min(transits, key=lambda item: int(item.get("duration") or 10**9))
         typical_min = math.ceil(int(route["duration"]) / 60)
         lines = _extract_lines(route)
+        mode = _route_mode(lines)
+        if mode == "unsupported":
+            return TransitRoute(
+                mode=mode,
+                typical_min=typical_min,
+                reliability="low",
+                route_summary="unsupported non-metro transit route",
+                source=_source_label("transit", route_date, route_time),
+            )
         walking_m = _int_value(route.get("walking_distance"))
         transfers_count = max(0, len(lines) - 1)
-        mode = _route_mode(lines)
         reliability = _reliability(mode, walking_m, transfers_count)
         line_text = " -> ".join(lines) if lines else "步行"
         summary = (
@@ -359,18 +367,21 @@ def fill_transfer_csv(
             route_date=route_date,
             route_time=route_time,
         )
-        row.update(
-            {
-                "mode": route.mode,
-                "typical_min": str(route.typical_min),
-                "reliability": route.reliability,
-                "route_summary": route.route_summary,
-                "source": route.source,
-                "last_verified_at": _today_iso(),
-            }
-        )
-        output_rows.append(row)
-        stats["filled"] += 1
+        if route.mode == "unsupported":
+            stats["skipped"] += 1
+        else:
+            row.update(
+                {
+                    "mode": route.mode,
+                    "typical_min": str(route.typical_min),
+                    "reliability": route.reliability,
+                    "route_summary": route.route_summary,
+                    "source": route.source,
+                    "last_verified_at": _today_iso(),
+                }
+            )
+            output_rows.append(row)
+            stats["filled"] += 1
         if include_driving:
             driving = client.driving_route(
                 origin,
@@ -507,7 +518,7 @@ def _route_mode(lines: list[str]) -> str:
     if not lines:
         return "walk"
     has_metro = any("地铁" in line for line in lines)
-    return "metro" if has_metro else "mixed"
+    return "metro" if has_metro else "unsupported"
 
 
 def _reliability(mode: str, walking_m: int, transfers_count: int) -> str:

@@ -1,6 +1,6 @@
 import sqlite3
 
-from siff_scheduler.amap import VenueLocation, _location_for
+from siff_scheduler.amap import VenueLocation, _location_for, _route_mode
 from siff_scheduler.db import init_db
 
 
@@ -83,3 +83,9 @@ def test_location_for_persists_and_reuses_amap_location(tmp_path):
     assert reused.source == "amap_poi"
     assert client.calls == 1
     conn.close()
+
+
+def test_route_mode_does_not_emit_mixed_for_bus_only_routes():
+    assert _route_mode(["地铁1号线(人民广场-徐家汇)"]) == "metro"
+    assert _route_mode(["930路(人民广场-上海火车站)"]) == "unsupported"
+    assert _route_mode([]) == "walk"

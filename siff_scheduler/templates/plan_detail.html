@@ -21,7 +21,7 @@
 
     <aside class="side-panel">
       <h2>Solve</h2>
-      <form method="post" action="{{ url_for('solve_plan_route', plan_id=plan.id) }}">
+      <form method="post" action="{{ url_for('solve_plan_route', plan_id=plan.id) }}" autocomplete="off" data-default-transport="metro">
         <label>
           <span>Min remaining</span>
           <input type="number" name="min_buffer_min" value="10">
@@ -33,16 +33,16 @@
         <fieldset class="mode-picker">
           <legend>Transport</legend>
           <label class="mode-pill">
-            <input type="checkbox" name="transport_strategy" value="public" checked>
-            <span>Public + walk</span>
+            <input type="checkbox" name="transport_strategy" value="metro" checked autocomplete="off">
+            <span>Metro</span>
           </label>
           <label class="mode-pill">
-            <input type="checkbox" name="transport_strategy" value="bike">
+            <input type="checkbox" name="transport_strategy" value="bike" autocomplete="off">
             <span>Bike</span>
           </label>
           <label class="mode-pill">
-            <input type="checkbox" name="transport_strategy" value="driving">
-            <span>Driving</span>
+            <input type="checkbox" name="transport_strategy" value="taxi" autocomplete="off">
+            <span>Taxi</span>
           </label>
         </fieldset>
         <button class="button primary full" type="submit">Run solver</button>

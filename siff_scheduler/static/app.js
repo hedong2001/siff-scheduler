@@ -17,6 +17,18 @@ document.addEventListener("click", (event) => {
   }
 });
 
+function resetTransportDefaults() {
+  document.querySelectorAll("[data-default-transport]").forEach((form) => {
+    const defaultValue = form.dataset.defaultTransport;
+    form.querySelectorAll('input[name="transport_strategy"]').forEach((input) => {
+      input.checked = input.value === defaultValue;
+    });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", resetTransportDefaults);
+window.addEventListener("pageshow", resetTransportDefaults);
+
 document.addEventListener("submit", (event) => {
   const form = event.target.closest("[data-confirm-delete]");
   if (!form) {

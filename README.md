@@ -45,7 +45,7 @@ AMAP_KEY=your-web-service-key \
   --db data/local/siff.sqlite
 ```
 
-默认情况下，高德公交路线请求不会发送固定出发 `date` 或 `time`，生成的是基准路线估计。要让出发窗口明确，可以指定日期和时间：
+默认情况下，高德公共交通路线请求不会发送固定出发 `date` 或 `time`，生成的是基准路线估计。要让出发窗口明确，可以指定日期和时间：
 
 ```bash
 AMAP_KEY=your-web-service-key \
@@ -75,7 +75,7 @@ AMAP_KEY=your-web-service-key \
 .venv/bin/python -m siff_scheduler solve \
   --plan 2025-target \
   --min-buffer-min 10 \
-  --modes metro,mixed,walk \
+  --modes metro,walk \
   --taxi-pairs '沪北电影院:上海影城SHO;黄浦剧场:上海百丽宫影城（万象城店）' \
   --db data/local/siff.sqlite
 ```

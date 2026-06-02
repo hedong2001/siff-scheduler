@@ -274,13 +274,14 @@ def transport_modes_for_request(conn, strategies: list[str]) -> set[str] | None:
     if not available_modes:
         return None
     if not strategies:
-        strategies = ["public"]
-    allowed_modes: set[str] = set()
-    if "public" in strategies:
-        allowed_modes |= available_modes & {"metro", "mixed", "walk"}
+        strategies = ["metro"]
+    requested = set(strategies)
+    allowed_modes = available_modes & {"walk"}
+    if "metro" in requested or "public" in requested:
+        allowed_modes |= available_modes & {"metro"}
     if "bike" in strategies:
         allowed_modes |= available_modes & {"bike"}
-    if "driving" in strategies or "taxi" in strategies:
+    if "taxi" in requested or "driving" in requested:
         allowed_modes |= available_modes & {"taxi"}
     return allowed_modes
 

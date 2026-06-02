@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 
-MODE_PRIORITY = {"metro": 0, "mixed": 1, "walk": 2, "bike": 3, "taxi": 4}
+MODE_PRIORITY = {"metro": 0, "walk": 1, "bike": 2, "taxi": 3}
+SUPPORTED_TRANSFER_MODES = set(MODE_PRIORITY)
 
 
 def canonical_pair(a_id: int, b_id: int) -> tuple[int, int]:
@@ -32,7 +33,7 @@ def get_transfer_options(conn, venue_a_id: int, venue_b_id: int) -> list[dict]:
         SELECT * FROM transfers
         WHERE venue_a_id = ? AND venue_b_id = ?
         ORDER BY
-            CASE mode WHEN 'metro' THEN 0 WHEN 'mixed' THEN 1 WHEN 'walk' THEN 2 WHEN 'bike' THEN 3 WHEN 'taxi' THEN 4 ELSE 9 END,
+            CASE mode WHEN 'metro' THEN 0 WHEN 'walk' THEN 1 WHEN 'bike' THEN 2 WHEN 'taxi' THEN 3 ELSE 9 END,
             typical_min ASC
         """,
         (a_id, b_id),
@@ -52,16 +53,15 @@ def choose_transfer(
     if allowed_modes is not None:
         options = [option for option in options if option["mode"] == "same_venue" or option["mode"] in allowed_modes]
     if prefer_mode_priority:
-        # Walk <= 15 min: unconditionally preferred.
-        for option in options:
-            if option["mode"] == "walk" and option["typical_min"] <= 15:
-                if max_min is None or option["typical_min"] <= max_min:
-                    return option
-
-    options = sorted(
-        options,
-        key=lambda option: (option["typical_min"], MODE_PRIORITY.get(option["mode"], 9)),
-    )
+        options = sorted(
+            options,
+            key=lambda option: (MODE_PRIORITY.get(option["mode"], 9), option["typical_min"]),
+        )
+    else:
+        options = sorted(
+            options,
+            key=lambda option: (option["typical_min"], MODE_PRIORITY.get(option["mode"], 9)),
+        )
 
     for option in options:
         if max_min is None or option["typical_min"] <= max_min:
@@ -79,6 +79,9 @@ def import_transfers(conn, path: Path) -> dict[str, int]:
             if not venue_a or not venue_b:
                 raise ValueError(f"Unknown venue in transfer row: {row}")
             if venue_a["id"] == venue_b["id"]:
+                continue
+            mode = (row.get("mode") or "metro").strip()
+            if mode not in SUPPORTED_TRANSFER_MODES:
                 continue
             a_id, b_id = canonical_pair(venue_a["id"], venue_b["id"])
             conn.execute(
@@ -99,7 +102,7 @@ def import_transfers(conn, path: Path) -> dict[str, int]:
                 (
                     a_id,
                     b_id,
-                    (row.get("mode") or "metro").strip(),
+                    mode,
                     int(row["typical_min"]),
                     (row.get("reliability") or "medium").strip(),
                     row.get("route_summary") or None,
