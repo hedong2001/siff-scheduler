@@ -18,6 +18,18 @@ AMAP_WALKING_URL = "https://restapi.amap.com/v3/direction/walking"
 AMAP_DRIVING_URL = "https://restapi.amap.com/v3/direction/driving"
 AMAP_BICYCLING_URL = "https://restapi.amap.com/v4/direction/bicycling"
 
+TRANSFER_FIELDNAMES = [
+    "venue_a",
+    "venue_b",
+    "mode",
+    "typical_min",
+    "reliability",
+    "route_summary",
+    "source",
+    "notes",
+    "last_verified_at",
+]
+
 
 VENUE_GEOCODE_HINTS = {
     "上海影城SHO": {
@@ -427,6 +439,111 @@ def fill_transfer_csv(
     return stats
 
 
+def fill_staged_transfer_csv(
+    conn,
+    in_path: Path,
+    out_path: Path,
+    amap_key: str,
+    city: str = "上海",
+    route_date: str | None = None,
+    route_time: str | None = None,
+    public_threshold_min: int = 30,
+    include_walking: bool = True,
+    include_bicycling: bool = True,
+    overwrite: bool = False,
+    limit: int | None = None,
+    request_delay_sec: float = 0.0,
+) -> dict[str, int]:
+    client = AmapClient(amap_key, city=city)
+    locations: dict[str, VenueLocation] = {}
+    stats = {
+        "rows": 0,
+        "public_filled": 0,
+        "public_skipped": 0,
+        "short_public": 0,
+        "long_public": 0,
+        "walk_filled": 0,
+        "bike_filled": 0,
+        "geocoded": 0,
+    }
+
+    with in_path.open("r", encoding="utf-8-sig", newline="") as source:
+        reader = csv.DictReader(source)
+        input_rows = list(reader)
+
+    if overwrite and out_path.exists():
+        out_path.unlink()
+
+    existing_rows = _read_transfer_rows(out_path)
+    completed_modes = {_row_mode_key(row) for row in existing_rows if row.get("typical_min")}
+    public_rows: dict[tuple[str, str], dict[str, str]] = {}
+    for row in existing_rows:
+        if row.get("typical_min") and row.get("mode") in {"metro", "walk", "unsupported"}:
+            public_rows.setdefault(_row_pair_key(row), row)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not out_path.exists() or out_path.stat().st_size == 0
+    with out_path.open("a", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=TRANSFER_FIELDNAMES)
+        if write_header:
+            writer.writeheader()
+        for input_row in input_rows:
+            if limit is not None and stats["rows"] >= limit:
+                break
+            stats["rows"] += 1
+            pair_key = _row_pair_key(input_row)
+            venue_a = _venue_record(conn, input_row["venue_a"])
+            venue_b = _venue_record(conn, input_row["venue_b"])
+            origin = _location_for(conn, client, locations, venue_a)
+            destination = _location_for(conn, client, locations, venue_b)
+            stats["geocoded"] = len(locations)
+
+            public_row = public_rows.get(pair_key)
+            if public_row is None:
+                public_route = client.transit_route(
+                    origin,
+                    destination,
+                    route_date=route_date,
+                    route_time=route_time,
+                )
+                _sleep_if_needed(request_delay_sec)
+                public_row = _route_row(input_row, public_route)
+                writer.writerow(public_row)
+                target.flush()
+                public_rows[pair_key] = public_row
+                completed_modes.add(_row_mode_key(public_row))
+                stats["public_filled"] += 1
+            else:
+                stats["public_skipped"] += 1
+
+            public_min = int(public_row["typical_min"])
+            if public_min > public_threshold_min:
+                stats["long_public"] += 1
+                continue
+            stats["short_public"] += 1
+
+            if include_walking and (*pair_key, "walk") not in completed_modes:
+                walking = client.walking_route(origin, destination)
+                _sleep_if_needed(request_delay_sec)
+                walking_row = _route_row(input_row, walking)
+                writer.writerow(walking_row)
+                target.flush()
+                completed_modes.add(_row_mode_key(walking_row))
+                stats["walk_filled"] += 1
+
+            if include_bicycling and (*pair_key, "bike") not in completed_modes:
+                bicycling = client.bicycling_route(origin, destination)
+                _sleep_if_needed(request_delay_sec)
+                bicycling_row = _route_row(input_row, bicycling)
+                writer.writerow(bicycling_row)
+                target.flush()
+                completed_modes.add(_row_mode_key(bicycling_row))
+                stats["bike_filled"] += 1
+
+    conn.commit()
+    return stats
+
+
 def fill_venue_locations(
     conn,
     amap_key: str,
@@ -446,6 +563,40 @@ def fill_venue_locations(
         stats["filled"] += 1
     conn.commit()
     return stats
+
+
+def _read_transfer_rows(path: Path) -> list[dict[str, str]]:
+    if not path.exists() or path.stat().st_size == 0:
+        return []
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _sleep_if_needed(delay_sec: float) -> None:
+    if delay_sec > 0:
+        time.sleep(delay_sec)
+
+
+def _row_pair_key(row: dict) -> tuple[str, str]:
+    return tuple(sorted((row["venue_a"].strip(), row["venue_b"].strip())))
+
+
+def _row_mode_key(row: dict) -> tuple[str, str, str]:
+    return (*_row_pair_key(row), row["mode"].strip())
+
+
+def _route_row(base_row: dict, route: TransitRoute) -> dict[str, str]:
+    return {
+        "venue_a": base_row["venue_a"],
+        "venue_b": base_row["venue_b"],
+        "mode": route.mode,
+        "typical_min": str(route.typical_min),
+        "reliability": route.reliability,
+        "route_summary": route.route_summary,
+        "source": route.source,
+        "notes": base_row.get("notes") or "",
+        "last_verified_at": _today_iso(),
+    }
 
 
 def _venue_record(conn, name: str) -> dict:

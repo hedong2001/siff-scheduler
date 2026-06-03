@@ -1,6 +1,8 @@
+import csv
 import sqlite3
 
-from siff_scheduler.amap import VenueLocation, _location_for, _route_mode
+from siff_scheduler import amap
+from siff_scheduler.amap import TransitRoute, VenueLocation, _location_for, _route_mode, fill_staged_transfer_csv
 from siff_scheduler.db import init_db
 
 
@@ -89,3 +91,83 @@ def test_route_mode_does_not_emit_mixed_for_bus_only_routes():
     assert _route_mode(["地铁1号线(人民广场-徐家汇)"]) == "metro"
     assert _route_mode(["930路(人民广场-上海火车站)"]) == "unsupported"
     assert _route_mode([]) == "walk"
+
+
+def test_staged_transfer_generation_skips_walk_and_bike_for_long_public_routes(tmp_path, monkeypatch):
+    db = tmp_path / "test.sqlite"
+    init_db(db)
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    conn.executemany(
+        """
+        INSERT INTO venues(name, normalized_name, amap_location)
+        VALUES (?, ?, ?)
+        """,
+        [
+            ("A", "a", "121.1,31.1"),
+            ("B", "b", "121.2,31.2"),
+            ("C", "c", "121.3,31.3"),
+        ],
+    )
+    conn.commit()
+    in_path = tmp_path / "pairs.csv"
+    with in_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "venue_a",
+                "venue_b",
+                "mode",
+                "typical_min",
+                "reliability",
+                "route_summary",
+                "source",
+                "notes",
+                "last_verified_at",
+            ],
+        )
+        writer.writeheader()
+        writer.writerow({"venue_a": "A", "venue_b": "B", "mode": "metro"})
+        writer.writerow({"venue_a": "A", "venue_b": "C", "mode": "metro"})
+
+    class FakeRouteClient:
+        def __init__(self, key, city="上海"):
+            self.calls = []
+
+        def transit_route(self, origin, destination, route_date=None, route_time=None):
+            self.calls.append(("transit", origin.name, destination.name))
+            typical_min = 20 if destination.name == "B" else 45
+            return TransitRoute("metro", typical_min, "medium", "地铁", "fake:transit")
+
+        def walking_route(self, origin, destination):
+            self.calls.append(("walk", origin.name, destination.name))
+            return TransitRoute("walk", 12, "high", "步行", "fake:walking")
+
+        def bicycling_route(self, origin, destination):
+            self.calls.append(("bike", origin.name, destination.name))
+            return TransitRoute("bike", 8, "high", "骑行", "fake:bicycling")
+
+    clients = []
+
+    def fake_client(*args, **kwargs):
+        client = FakeRouteClient(*args, **kwargs)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(amap, "AmapClient", fake_client)
+    out_path = tmp_path / "routes.csv"
+
+    stats = fill_staged_transfer_csv(conn, in_path, out_path, "key", public_threshold_min=30)
+
+    rows = list(csv.DictReader(out_path.open(encoding="utf-8", newline="")))
+    assert stats["public_filled"] == 2
+    assert stats["short_public"] == 1
+    assert stats["long_public"] == 1
+    assert stats["walk_filled"] == 1
+    assert stats["bike_filled"] == 1
+    assert [(row["venue_a"], row["venue_b"], row["mode"]) for row in rows] == [
+        ("A", "B", "metro"),
+        ("A", "B", "walk"),
+        ("A", "B", "bike"),
+        ("A", "C", "metro"),
+    ]

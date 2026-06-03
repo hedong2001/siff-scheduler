@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from .amap import fill_transfer_csv, fill_venue_locations
+from .amap import fill_staged_transfer_csv, fill_transfer_csv, fill_venue_locations
 from .db import DEFAULT_DB, connect, init_db
 from .importers import create_plan, import_screenings, import_venues
 from .solver import render_itinerary_markdown, solve_plan
@@ -86,6 +86,36 @@ def cmd_fill_transfer_routes(args) -> None:
     )
     if import_stats is not None:
         print(f"imported {import_stats['transfers']} transfers into {_db_path(args)}")
+
+
+def cmd_fill_staged_transfer_routes(args) -> None:
+    key = args.amap_key or os.environ.get("AMAP_KEY")
+    if not key:
+        raise SystemExit("Missing Amap key. Pass --amap-key or set AMAP_KEY.")
+    init_db(_db_path(args))
+    with connect(_db_path(args)) as conn:
+        stats = fill_staged_transfer_csv(
+            conn,
+            Path(args.input),
+            Path(args.out),
+            key,
+            city=args.city,
+            route_date=args.route_date,
+            route_time=args.route_time,
+            public_threshold_min=args.public_threshold_min,
+            include_walking=not args.no_walking,
+            include_bicycling=not args.no_bicycling,
+            overwrite=args.overwrite,
+            limit=args.limit,
+            request_delay_sec=args.request_delay_sec,
+        )
+    print(
+        f"staged routes processed {stats['rows']} pairs to {args.out} "
+        f"(public filled {stats['public_filled']}, public reused {stats['public_skipped']}, "
+        f"short public {stats['short_public']}, long public {stats['long_public']}, "
+        f"walk {stats['walk_filled']}, bike {stats['bike_filled']}, "
+        f"{stats['geocoded']} venues geocoded)"
+    )
 
 
 def cmd_fill_venue_locations(args) -> None:
@@ -224,6 +254,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--overwrite", action="store_true")
     add_db(p)
     p.set_defaults(func=cmd_fill_transfer_routes)
+
+    p = sub.add_parser("fill-staged-transfer-routes")
+    p.add_argument("input")
+    p.add_argument("--out", required=True)
+    p.add_argument("--amap-key", help="Amap Web Service API key; defaults to AMAP_KEY")
+    p.add_argument("--city", default="上海")
+    p.add_argument("--route-date", help="Optional transit departure date, e.g. 2026-06-14")
+    p.add_argument("--route-time", help="Optional transit departure time, e.g. 17:30")
+    p.add_argument("--public-threshold-min", type=int, default=30)
+    p.add_argument("--no-walking", action="store_true", help="Do not generate walking rows for short public pairs")
+    p.add_argument("--no-bicycling", action="store_true", help="Do not generate bicycling rows for short public pairs")
+    p.add_argument("--limit", type=int, help="Maximum input pairs to process in this run")
+    p.add_argument("--request-delay-sec", type=float, default=0.0, help="Sleep after each Amap route request")
+    p.add_argument("--overwrite", action="store_true")
+    add_db(p)
+    p.set_defaults(func=cmd_fill_staged_transfer_routes)
 
     p = sub.add_parser("fill-venue-locations")
     p.add_argument("--amap-key", help="Amap Web Service API key; defaults to AMAP_KEY")
