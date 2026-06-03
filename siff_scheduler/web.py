@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import json
 from itertools import zip_longest
 from pathlib import Path
@@ -22,11 +23,14 @@ from .solver import solve_plan
 from .text_utils import iso_now, normalize_title
 from .transfers import MODE_PRIORITY
 
+WEEKDAY_LABELS = "一二三四五六日"
+
 
 def create_app(db_path: str | Path = DEFAULT_DB) -> Flask:
     app = Flask(__name__)
     app.config["SIFF_DB_PATH"] = str(db_path)
     app.config["SECRET_KEY"] = "siff-scheduler-local-dev"
+    app.jinja_env.filters["date_label"] = format_date_label
     init_db(Path(db_path))
 
     @app.teardown_appcontext
@@ -228,6 +232,14 @@ def get_db():
 def database_counts(conn) -> dict[str, int]:
     names = ["films", "screenings", "venues", "transfers", "planning_runs", "itineraries"]
     return {name: int(conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]) for name in names}
+
+
+def format_date_label(value: str) -> str:
+    try:
+        parsed = dt.date.fromisoformat(value)
+    except ValueError:
+        return value
+    return f"{parsed.isoformat()} 周{WEEKDAY_LABELS[parsed.weekday()]}"
 
 
 def available_dates(conn) -> list[dict]:

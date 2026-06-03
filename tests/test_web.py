@@ -3,7 +3,7 @@ from pathlib import Path
 from siff_scheduler.db import connect, init_db
 from siff_scheduler.importers import import_screenings, import_venues
 from siff_scheduler.transfers import canonical_pair
-from siff_scheduler.web import create_app, plan_summaries
+from siff_scheduler.web import create_app, format_date_label, plan_summaries
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +37,21 @@ def test_plan_list_loads_with_database_counts(tmp_path):
     assert response.status_code == 200
     assert b"SIFF Scheduler" in response.data
     assert b"screenings" in response.data
+
+
+def test_date_label_includes_year_and_weekday():
+    assert format_date_label("2026-06-12") == "2026-06-12 周五"
+
+
+def test_new_plan_shows_full_date_labels(tmp_path):
+    db = tmp_path / "web.sqlite"
+    _seed_db(db)
+    app = create_app(db)
+
+    response = app.test_client().get("/plans/new")
+
+    assert response.status_code == 200
+    assert "2025-06-13 周五" in response.get_data(as_text=True)
 
 
 def test_create_plan_writes_wishlist_to_sqlite(tmp_path):

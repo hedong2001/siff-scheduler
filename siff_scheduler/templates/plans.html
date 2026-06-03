@@ -44,7 +44,7 @@
               <td>
                 <div class="date-line">
                   {% for date in plan.dates %}
-                    <span>{{ date[5:] }}</span>
+                    <span>{{ date|date_label }}</span>
                   {% endfor %}
                 </div>
               </td>

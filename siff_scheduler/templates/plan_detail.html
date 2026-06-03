@@ -86,7 +86,7 @@
               <span>{{ item.priority_score }} pts</span>
             </div>
             {% for day in item.summary["days"] %}
-              <h3>{{ day.date }}</h3>
+              <h3>{{ day.date|date_label }}</h3>
               <ol>
                 {% for screening in day.screenings %}
                   <li>
@@ -147,7 +147,7 @@
           <tbody>
             {% for item in screenings %}
               <tr>
-                <td>{{ item.screening_date }}</td>
+                <td>{{ item.screening_date|date_label }}</td>
                 <td>{{ item.starts_at[11:16] }}-{{ item.ends_at[11:16] }}</td>
                 <td>{{ item.film_title }}</td>
                 <td>{{ item.venue_name }}</td>

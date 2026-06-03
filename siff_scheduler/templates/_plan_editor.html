@@ -24,7 +24,7 @@
     {% for item in available_dates %}
       <label class="date-pill">
         <input type="checkbox" name="selected_dates" value="{{ item.date }}" {% if item.date in selected %}checked{% endif %}>
-        <span>{{ item.date[5:] }}</span>
+        <span>{{ item.date|date_label }}</span>
         <small>{{ item.screening_count }}</small>
       </label>
     {% endfor %}
