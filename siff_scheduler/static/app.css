@@ -363,6 +363,12 @@ legend {
   margin-top: 12px;
 }
 
+.wishlist-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
 .wishlist-head,
 .wishlist-row {
   display: grid;
@@ -586,6 +592,10 @@ tr:last-child td {
     padding: 10px;
     border: 1px solid var(--line);
     background: white;
+  }
+
+  .wishlist-actions .button {
+    width: 100%;
   }
 
   .row-status {

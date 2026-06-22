@@ -36,7 +36,6 @@
 <section class="editor-section">
   <div class="section-title">
     <h2>Wishlist</h2>
-    <button class="button secondary" type="button" data-add-row>＋ Add row</button>
   </div>
   <datalist id="film-options">
     {% for film in film_options %}
@@ -72,6 +71,9 @@
         <button class="icon-button" type="button" data-remove-row aria-label="Remove row">×</button>
       </div>
     {% endfor %}
+  </div>
+  <div class="wishlist-actions">
+    <button class="button secondary" type="button" data-add-row>＋ Add row</button>
   </div>
   <template id="wishlist-row-template">
     <div class="wishlist-row">

@@ -48,10 +48,19 @@ def choose_transfer(
     max_min: int | None = None,
     prefer_mode_priority: bool = False,
     allowed_modes: set[str] | None = None,
+    max_mode_minutes: dict[str, int] | None = None,
 ) -> dict | None:
     options = get_transfer_options(conn, from_venue_id, to_venue_id)
     if allowed_modes is not None:
         options = [option for option in options if option["mode"] == "same_venue" or option["mode"] in allowed_modes]
+    if max_mode_minutes is not None:
+        options = [
+            option
+            for option in options
+            if option["mode"] == "same_venue"
+            or option["mode"] not in max_mode_minutes
+            or option["typical_min"] <= max_mode_minutes[option["mode"]]
+        ]
     if prefer_mode_priority:
         options = sorted(
             options,

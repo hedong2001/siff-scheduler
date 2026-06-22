@@ -19,6 +19,19 @@ TRANSFER_MODE_PENALTY = {
     "taxi": 5_000,
 }
 TRANSFER_MINUTE_PENALTY = 1
+MAX_TRANSFER_MODE_MINUTES = {
+    "walk": 30,
+    "bike": 30,
+}
+
+
+def _effective_priority(priority: int) -> int:
+    value = int(priority)
+    if value == 5:
+        return 150
+    if value == 1:
+        return -30
+    return value
 
 
 def _require_ortools():
@@ -94,6 +107,7 @@ def _transition(
         max_transfer_min,
         prefer_mode_priority=True,
         allowed_modes=allowed_modes,
+        max_mode_minutes=MAX_TRANSFER_MODE_MINUTES,
     )
     if not option:
         return False, None, None
@@ -351,7 +365,11 @@ def _build_daily_paths(conn, candidates: list[dict], max_per_day: int, config: d
 
 
 def _screening_score(item: dict) -> int:
-    return COVERAGE_SCORE + int(item["priority"]) * PRIORITY_SCORE + int(item["must_watch"]) * MUST_WATCH_SCORE
+    return (
+        COVERAGE_SCORE
+        + _effective_priority(int(item["priority"])) * PRIORITY_SCORE
+        + int(item["must_watch"]) * MUST_WATCH_SCORE
+    )
 
 
 def _transfer_penalty(option: dict | None) -> int:
